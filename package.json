@@ -24,12 +24,12 @@
   },
   "homepage": "https://github.com/chriscalo/schema-fns#readme",
   "engines": {
-    "node": ">=22.0.0"
+    "node": "^24.14.0 || >=25.4.0"
   },
   "dependencies": {
     "parse-domain": "^3.0.3"
   },
   "volta": {
-    "node": "22.22.2"
+    "node": "26.15.0"
   }
 }
