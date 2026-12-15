@@ -8,7 +8,7 @@ Composable schema functions for input transformation and validation.
 npm install schema-fns
 ```
 
-ESM only; Node 22+.
+ESM only; Node 24.14+ (25.4+ on Node 25).
 
 ## Overview
 
