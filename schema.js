@@ -140,9 +140,9 @@ export class Validator {
   }
   
   async validateAsync(value) {
-    const fn = this.#validateAsyncFunction ?? this.#validateFunction;
+    const validate = this.#validateAsyncFunction ?? this.#validateFunction;
     try {
-      const returnValue = await fn(value);
+      const returnValue = await validate(value);
       if (typeof returnValue !== "undefined") value = returnValue;
       return ValidationResult.ok(value);
     } catch (errors) {
@@ -196,14 +196,16 @@ export class Validator {
 
 
 export function schema(...functionsOrValidators) {
-  const validators = functionsOrValidators.map((fn, index) => {
-    if (fn instanceof Validator) return fn;
-    if (typeof fn === "function") return new Validator(fn);
+  const validators = functionsOrValidators.map((functionOrValidator, index) => {
+    if (functionOrValidator instanceof Validator) return functionOrValidator;
+    if (typeof functionOrValidator === "function") {
+      return new Validator(functionOrValidator);
+    }
     throw Object.assign(
       new TypeError(
         `schema(): argument at index ${index} is not a function or Validator`,
       ),
-      { index, argument: fn },
+      { index, argument: functionOrValidator },
     );
   });
   
@@ -502,20 +504,20 @@ export function oneOf(...values) {
 }
 
 
-export function minLength(minLen) {
+export function minLength(minLength) {
   return new Validator((value) => {
     if (typeof value?.length !== "number") {
       throw new MinLengthError({
         message: "Value must have a numeric length property",
-        minLength: minLen,
-        details: { value, minLength: minLen },
+        minLength,
+        details: { value, minLength },
       });
     }
-    if (value.length < minLen) {
+    if (value.length < minLength) {
       throw new MinLengthError({
-        message: `Length of value must be at least ${minLen}`,
-        minLength: minLen,
-        details: { value, minLength: minLen },
+        message: `Length of value must be at least ${minLength}`,
+        minLength,
+        details: { value, minLength },
       });
     }
   });
@@ -526,35 +528,35 @@ export function string() {
   return type(String);
 }
 
-string.minLength = function stringMinLength(minLen) {
+string.minLength = function stringMinLength(minLength) {
   return new Validator((value) => {
     if (typeof value !== "string") {
       throw new MinimumStringLengthError({
         message: `Value must be a string to check minLength`,
-        details: { value, valueType: typeof value, minLength: minLen },
+        details: { value, valueType: typeof value, minLength },
       });
     }
-    if (value.length < minLen) {
+    if (value.length < minLength) {
       throw new MinimumStringLengthError({
-        message: `String must be at least ${minLen} characters long`,
-        details: { value, minLength: minLen },
+        message: `String must be at least ${minLength} characters long`,
+        details: { value, minLength },
       });
     }
   });
 };
 
-string.maxLength = function stringMaxLength(maxLen) {
+string.maxLength = function stringMaxLength(maxLength) {
   return new Validator((value) => {
     if (typeof value !== "string") {
       throw new MaximumStringLengthError({
         message: `Value must be a string to check maxLength`,
-        details: { value, valueType: typeof value, maxLength: maxLen },
+        details: { value, valueType: typeof value, maxLength },
       });
     }
-    if (value.length > maxLen) {
+    if (value.length > maxLength) {
       throw new MaximumStringLengthError({
-        message: `String must be no longer than ${maxLen} characters`,
-        details: { value, maxLength: maxLen },
+        message: `String must be no longer than ${maxLength} characters`,
+        details: { value, maxLength },
       });
     }
   });
