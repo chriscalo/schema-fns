@@ -1,4 +1,4 @@
-import test from "node:test";
+import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import {
   ValidationError, ValidationAggregateError, ValidationResult, Validator,
@@ -16,7 +16,7 @@ import {
 } from "./schema.js";
 
 
-await test("ValidationError", async () => {
+test("ValidationError", function () {
   const error = new ValidationError({ message: "Invalid value" });
   assert.equal(error.message, "Invalid value");
   assert.deepEqual(error.path, []);
@@ -27,15 +27,15 @@ await test("ValidationError", async () => {
 });
 
 
-await test("ValidationResult", async (context) => {
-  await context.test(".ok()", () => {
+describe("ValidationResult", function () {
+  test(".ok()", function () {
     const result = ValidationResult.ok("valid data");
     assert.equal(result.valid, true);
     assert.equal(result.value, "valid data");
     assert.equal("errors" in result, false);
   });
   
-  await context.test(".error()", () => {
+  test(".error()", function () {
     const errors = [
       new ValidationError({ message: "Error 1" }),
       new ValidationError({ message: "Error 2" }),
@@ -46,7 +46,7 @@ await test("ValidationResult", async (context) => {
     assert.equal("value" in result, false);
   });
   
-  await context.test("constructor asserts boolean valid", () => {
+  test("constructor asserts boolean valid", function () {
     assert.throws(
       () => new ValidationResult({ valid: "yes", value: 1 }),
       TypeError,
@@ -55,9 +55,114 @@ await test("ValidationResult", async (context) => {
 });
 
 
-await test("Validator", async (context) => {
+describe("Validator", function () {
+  test("constructor throws on non-function", function () {
+    assert.throws(() => new Validator("not a function"), TypeError);
+    assert.throws(() => new Validator(42), TypeError);
+  });
+  
+  test(".validate() with valid input returns a valid result", function () {
+    const result = createValidator().validate(5);
+    assert.equal(result.valid, true);
+    assert.equal(result.value, 5);
+  });
+  
+  test(".validate() invalid input returns invalid result", function () {
+    const result = createValidator().validate(-2);
+    assert.equal(result.valid, false);
+    assert.equal(result.errors.length, 1);
+    assert.equal(result.errors.at(0).message, "Value must be non-negative");
+  });
+  
+  test(".message(string) overrides the error message", function () {
+    const result = createValidator().message("Custom message").validate(-3);
+    assert.equal(result.valid, false);
+    assert.equal(result.errors.at(0).message, "Custom message");
+  });
+  
+  test(".message(fn) overrides the error message", function () {
+    const result = createValidator().message(() => "From fn").validate(-3);
+    assert.equal(result.valid, false);
+    assert.equal(result.errors.at(0).message, "From fn");
+  });
+  
+  test(".validateAsync() with valid input", async function () {
+    const result = await createAsyncValidator().validateAsync(5);
+    assert.equal(result.valid, true);
+    assert.equal(result.value, 5);
+  });
+  
+  test(".validateAsync() with invalid input", async function () {
+    const result = await createAsyncValidator().validateAsync(-2);
+    assert.equal(result.valid, false);
+    assert.equal(result.errors.length, 1);
+  });
+  
+  test(".test() returns boolean validity", function () {
+    const validator = createValidator();
+    assert.equal(validator.test(5), true);
+    assert.equal(validator.test(-2), false);
+  });
+  
+  test(".testAsync() returns boolean validity", async function () {
+    const validator = createAsyncValidator();
+    assert.equal(await validator.testAsync(5), true);
+    assert.equal(await validator.testAsync(-2), false);
+  });
+  
+  test(".assert() with valid input doesn't throw", function () {
+    assert.doesNotThrow(() => createValidator().assert(5));
+  });
+  
+  test(".assert() throws ValidationAggregateError when invalid", function () {
+    assert.throws(() => createValidator().assert(-2), ValidationAggregateError);
+  });
+  
+  test(".assert() throws every failure in .errors", function () {
+    try {
+      createValidator().assert(-2);
+      assert.fail("expected throw");
+    } catch (error) {
+      assert.ok(error instanceof AggregateError);
+      assert.equal(error.errors.length, 1);
+      assert.ok(error.errors[0] instanceof ValidationError);
+    }
+  });
+  
+  test(".assertAsync() with valid input doesn't throw", async function () {
+    await assert.doesNotReject(() => createAsyncValidator().assertAsync(5));
+  });
+  
+  test(".assertAsync() throws ValidationAggregateError", async function () {
+    await assert.rejects(
+      () => createAsyncValidator().assertAsync(-2),
+      ValidationAggregateError,
+    );
+  });
+  
+  test("non-ValidationError throws keep original type", function () {
+    const validator = new Validator(function () {
+      throw new RangeError("boom");
+    });
+    assert.throws(() => validator.validate(null), (error) => {
+      return error instanceof RangeError && error.message === "boom";
+    });
+  });
+  
+  test("mixed throw arrays become AggregateError", function () {
+    const validator = new Validator(function () {
+      throw [new RangeError("a"), new ValidationError("b")];
+    });
+    assert.throws(() => validator.validate(null), AggregateError);
+  });
+  
+  test(".validate() throws TypeError on Promise return", function () {
+    const validator = new Validator(async (value) => value);
+    assert.throws(() => validator.validate(1), TypeError);
+  });
+  
   function createValidator() {
-    return new Validator((value) => {
+    return new Validator(function (value) {
       if (value < 0) {
         throw new ValidationError({ message: "Value must be non-negative" });
       }
@@ -65,208 +170,82 @@ await test("Validator", async (context) => {
   }
   
   function createAsyncValidator() {
-    return new Validator(async (value) => {
+    return new Validator(async function (value) {
       if (value < 0) {
         throw new ValidationError("Value must be non-negative");
       }
     });
   }
-  
-  await context.test("constructor throws on non-function", () => {
-    assert.throws(() => new Validator("not a function"), TypeError);
-    assert.throws(() => new Validator(42), TypeError);
-  });
-  
-  await context.test(
-    ".validate() with valid input returns a valid result",
-    () => {
-      const result = createValidator().validate(5);
-      assert.equal(result.valid, true);
-      assert.equal(result.value, 5);
-    },
-  );
-  
-  await context.test(".validate() invalid input returns invalid result", () => {
-    const result = createValidator().validate(-2);
-    assert.equal(result.valid, false);
-    assert.equal(result.errors.length, 1);
-    assert.equal(result.errors.at(0).message, "Value must be non-negative");
-  });
-  
-  await context.test(".message(string) overrides the error message", () => {
-    const result = createValidator().message("Custom message").validate(-3);
-    assert.equal(result.valid, false);
-    assert.equal(result.errors.at(0).message, "Custom message");
-  });
-  
-  await context.test(".message(function) overrides the error message", () => {
-    const validator = createValidator().message(() => "From function");
-    const result = validator.validate(-3);
-    assert.equal(result.valid, false);
-    assert.equal(result.errors.at(0).message, "From function");
-  });
-  
-  await context.test(".validateAsync() with valid input", async () => {
-    const result = await createAsyncValidator().validateAsync(5);
-    assert.equal(result.valid, true);
-    assert.equal(result.value, 5);
-  });
-  
-  await context.test(".validateAsync() with invalid input", async () => {
-    const result = await createAsyncValidator().validateAsync(-2);
-    assert.equal(result.valid, false);
-    assert.equal(result.errors.length, 1);
-  });
-  
-  await context.test(".test() returns boolean validity", () => {
-    const validator = createValidator();
-    assert.equal(validator.test(5), true);
-    assert.equal(validator.test(-2), false);
-  });
-  
-  await context.test(".testAsync() returns boolean validity", async () => {
-    const validator = createAsyncValidator();
-    assert.equal(await validator.testAsync(5), true);
-    assert.equal(await validator.testAsync(-2), false);
-  });
-  
-  await context.test(".assert() with valid input doesn't throw", () => {
-    assert.doesNotThrow(() => createValidator().assert(5));
-  });
-  
-  await context.test(
-    ".assert() with invalid input throws ValidationAggregateError",
-    () => {
-      const validator = createValidator();
-      assert.throws(() => validator.assert(-2), ValidationAggregateError);
-    },
-  );
-
-  await context.test(
-    ".assert() thrown error carries individual errors in .errors",
-    () => {
-      try {
-        createValidator().assert(-2);
-        assert.fail("expected throw");
-      } catch (error) {
-        assert.ok(error instanceof AggregateError);
-        assert.equal(error.errors.length, 1);
-        assert.ok(error.errors[0] instanceof ValidationError);
-      }
-    },
-  );
-
-  await context.test(
-    ".assertAsync() with valid input doesn't throw",
-    async () => {
-      await assert.doesNotReject(() => createAsyncValidator().assertAsync(5));
-    },
-  );
-
-  await context.test(
-    ".assertAsync() with invalid input throws ValidationAggregateError",
-    async () => {
-      await assert.rejects(
-        () => createAsyncValidator().assertAsync(-2),
-        ValidationAggregateError,
-      );
-    },
-  );
-  
-  await context.test("non-ValidationError throws keep original type", () => {
-    const validator = new Validator(() => { throw new RangeError("boom"); });
-    assert.throws(() => validator.validate(null), (error) => {
-      return error instanceof RangeError && error.message === "boom";
-    });
-  });
-  
-  await context.test("mixed throw arrays become AggregateError", () => {
-    const validator = new Validator(() => {
-      throw [new RangeError("a"), new ValidationError("b")];
-    });
-    assert.throws(() => validator.validate(null), AggregateError);
-  });
-  
-  await context.test(".validate() throws TypeError on Promise return", () => {
-    const asyncFunction = async (value) => value;
-    const validator = new Validator(asyncFunction);
-    assert.throws(() => validator.validate(1), TypeError);
-  });
 });
 
 
-await test("schema()", async (context) => {
-  await context.test("with valid input", () => {
+describe("schema()", function () {
+  test("with valid input", function () {
     const Name = schema(required(), minLength(3));
     const result = Name.validate("Alice");
     assert.equal(result.valid, true);
     assert.equal(result.value, "Alice");
   });
   
-  await context.test(
-    "accepts both plain functions and Validator instances",
-    () => {
-      const plainFunction = (value) => {
-        if (value !== "ok") throw new ValidationError("not ok");
-      };
-      const validator = new Validator((value) => {
-        if (typeof value !== "string") throw new ValidationError("not string");
-      });
-      const ExampleSchema = schema(plainFunction, validator);
-      assert.equal(ExampleSchema.validate("ok").valid, true);
-      assert.equal(ExampleSchema.validate("nope").valid, false);
-    },
-  );
+  test("accepts both plain functions and Validator instances", function () {
+    const validator = new Validator(function (value) {
+      if (typeof value !== "string") throw new ValidationError("not string");
+    });
+    const ExampleSchema = schema(requireOk, validator);
+    assert.equal(ExampleSchema.validate("ok").valid, true);
+    assert.equal(ExampleSchema.validate("nope").valid, false);
+    
+    function requireOk(value) {
+      if (value !== "ok") throw new ValidationError("not ok");
+    }
+  });
   
-  await context.test("throws TypeError on non-function argument", () => {
-    assert.throws(() => schema("not a function"), TypeError);
+  test("throws TypeError on non-function argument", function () {
+    assert.throws(() => schema("not a fn"), TypeError);
   });
 });
 
 
-await test("key()", async (context) => {
+describe("key()", function () {
   const UserSchema = schema(
     key("username", required(), minLength(3)),
     key("age", required()),
   );
   
-  await context.test("with valid input", () => {
+  test("with valid input", function () {
     const result = UserSchema.validate({ username: "alice", age: 30 });
     assert.equal(result.valid, true);
     assert.deepEqual(result.value, { username: "alice", age: 30 });
   });
   
-  await context.test("with missing key surfaces errors with paths", () => {
+  test("with missing key surfaces errors with paths", function () {
     const result = UserSchema.validate({ age: 30 });
     assert.equal(result.valid, false);
     assert.equal(result.errors.at(0) instanceof RequiredError, true);
     assert.deepEqual(result.errors.at(0).path, ["username"]);
   });
   
-  await context.test("nested key()s with valid input", () => {
+  test("nested key()s with valid input", function () {
     const Nested = schema(key("foo", key("bar", required())));
     const result = Nested.validate({ foo: { bar: 42 } });
     assert.equal(result.valid, true);
   });
   
-  await context.test("nested key()s propagate path", () => {
+  test("nested key()s propagate path", function () {
     const Nested = schema(key("foo", key("bar", required())));
     const result = Nested.validate({ foo: {} });
     assert.equal(result.valid, false);
     assert.deepEqual(result.errors.at(0).path, ["foo", "bar"]);
   });
   
-  await context.test(
-    "null value produces ValidationError, not TypeError",
-    () => {
-      const ExampleSchema = schema(key("foo", required()));
-      const result = ExampleSchema.validate(null);
-      assert.equal(result.valid, false);
-      assert.ok(result.errors.at(0) instanceof WrongTypeValidationError);
-    },
-  );
+  test("null value produces ValidationError, not TypeError", function () {
+    const ExampleSchema = schema(key("foo", required()));
+    const result = ExampleSchema.validate(null);
+    assert.equal(result.valid, false);
+    assert.equal(result.errors.at(0) instanceof WrongTypeValidationError, true);
+  });
   
-  await context.test("primitive value produces ValidationError", () => {
+  test("primitive value produces ValidationError", function () {
     const ExampleSchema = schema(key("foo", required()));
     const result = ExampleSchema.validate(42);
     assert.equal(result.valid, false);
@@ -275,65 +254,65 @@ await test("key()", async (context) => {
 });
 
 
-await test("items()", async (context) => {
-  function allCaps() {
-    return new Validator((value) => {
-      if (value !== value.toUpperCase()) {
-        throw new ValidationError("Value must be all caps");
-      }
-    });
-  }
-  
+describe("items()", function () {
   const ListSchema = schema(items(allCaps()));
   
-  await context.test("with valid input", () => {
+  test("with valid input", function () {
     const result = ListSchema.validate(["FOO", "BAR", "BAZ"]);
     assert.equal(result.valid, true);
   });
   
-  await context.test("with invalid input at index 1", () => {
+  test("with invalid input at index 1", function () {
     const result = ListSchema.validate(["FOO", "Bar", "BAZ"]);
     assert.equal(result.valid, false);
     assert.deepEqual(result.errors.at(0).path, [1]);
   });
   
-  await context.test("rejects non-arrays", () => {
+  test("rejects non-arrays", function () {
     const result = ListSchema.validate("not an array");
     assert.equal(result.valid, false);
     assert.equal(result.errors.at(0) instanceof ValidationError, true);
   });
+  
+  function allCaps() {
+    return new Validator(function (value) {
+      if (value !== value.toUpperCase()) {
+        throw new ValidationError("Value must be all caps");
+      }
+    });
+  }
 });
 
 
-await test("hasKey()", async (context) => {
+describe("hasKey()", function () {
   const UserSchema = schema(hasKey("username"));
   
-  await context.test("with key present", () => {
+  test("with key present", function () {
     const result = UserSchema.validate({ username: "alice" });
     assert.equal(result.valid, true);
   });
   
-  await context.test("with key missing", () => {
+  test("with key missing", function () {
     const result = UserSchema.validate({ name: "alice" });
     assert.equal(result.valid, false);
     assert.equal(result.errors.at(0) instanceof MissingKeyError, true);
   });
   
-  await context.test("with symbol key", () => {
+  test("with symbol key", function () {
     const symbol = Symbol("k");
     const ExampleSchema = schema(hasKey(symbol));
     assert.equal(ExampleSchema.validate({ [symbol]: 1 }).valid, true);
     assert.equal(ExampleSchema.validate({}).valid, false);
   });
   
-  await context.test("throws TypeError if key isn't a string or symbol", () => {
+  test("throws TypeError if key isn't a string or symbol", function () {
     assert.throws(() => hasKey(123), TypeError);
   });
 });
 
 
-await test("required()", async (context) => {
-  await context.test("with valid values", () => {
+describe("required()", function () {
+  test("with valid values", function () {
     const validator = required();
     assert.equal(validator.validate("hello").valid, true);
     assert.equal(validator.validate(0).valid, true);
@@ -341,7 +320,7 @@ await test("required()", async (context) => {
     assert.equal(validator.validate(true).valid, true);
   });
   
-  await context.test("with invalid values", () => {
+  test("with invalid values", function () {
     const validator = required();
     assert.equal(validator.validate(undefined).valid, false);
     assert.equal(validator.validate(null).valid, false);
@@ -351,23 +330,23 @@ await test("required()", async (context) => {
     assert.equal(validator.validate(NaN).valid, false);
   });
   
-  await context.test("with nested validators", async (inner) => {
+  describe("with nested validators", function () {
     const ExampleSchema = schema(
       required(type(Object), key("foo", string.minLength(3))),
     );
     
-    await inner.test("valid input passes", () => {
+    test("valid input passes", function () {
       assert.equal(ExampleSchema.validate({ foo: "bar" }).valid, true);
     });
     
-    await inner.test("missing throws RequiredError, inner skipped", () => {
+    test("missing throws RequiredError, inner skipped", function () {
       const result = ExampleSchema.validate(null);
       assert.equal(result.valid, false);
       assert.equal(result.errors.length, 1);
       assert.equal(result.errors.at(0) instanceof RequiredError, true);
     });
     
-    await inner.test("present but invalid runs inner validators", () => {
+    test("present but invalid runs inner validators", function () {
       const result = ExampleSchema.validate({ foo: "hi" });
       const firstError = result.errors.at(0);
       assert.equal(result.valid, false);
@@ -378,27 +357,27 @@ await test("required()", async (context) => {
 });
 
 
-await test("optional()", async (context) => {
+describe("optional()", function () {
   const ExampleSchema = schema(optional(string.minLength(5)));
   
-  await context.test("empty values pass", () => {
+  test("empty values pass", function () {
     assert.equal(ExampleSchema.validate(undefined).valid, true);
     assert.equal(ExampleSchema.validate(null).valid, true);
     assert.equal(ExampleSchema.validate("").valid, true);
   });
   
-  await context.test("non-empty valid value passes", () => {
+  test("non-empty valid value passes", function () {
     assert.equal(ExampleSchema.validate("hello").valid, true);
   });
   
-  await context.test("non-empty invalid value fails", () => {
+  test("non-empty invalid value fails", function () {
     assert.equal(ExampleSchema.validate("hi").valid, false);
   });
 });
 
 
-await test("type()", async (context) => {
-  await context.test("with valid input", () => {
+describe("type()", function () {
+  test("with valid input", function () {
     assert.equal(type(Object).validate({}).valid, true);
     assert.equal(type(Number).validate(42).valid, true);
     assert.equal(type(Array).validate([]).valid, true);
@@ -406,7 +385,7 @@ await test("type()", async (context) => {
     assert.equal(type("string").validate("s").valid, true);
   });
   
-  await context.test("with invalid input", () => {
+  test("with invalid input", function () {
     assert.equal(type(Object).validate("hi").valid, false);
     assert.equal(type(Number).validate({}).valid, false);
     const result = type(Object).validate("hi");
@@ -418,20 +397,20 @@ await test("type()", async (context) => {
 });
 
 
-await test("type.oneOf()", async (context) => {
+describe("type.oneOf()", function () {
   class AKind {}
   class BKind {}
   class CKind {}
   
   const ExampleSchema = schema(type.oneOf(AKind, BKind, CKind));
   
-  await context.test("with valid input", () => {
+  test("with valid input", function () {
     assert.equal(ExampleSchema.validate(new AKind()).valid, true);
     assert.equal(ExampleSchema.validate(new BKind()).valid, true);
     assert.equal(ExampleSchema.validate(new CKind()).valid, true);
   });
   
-  await context.test("with invalid input", () => {
+  test("with invalid input", function () {
     assert.equal(ExampleSchema.validate("hello").valid, false);
     assert.equal(ExampleSchema.validate(null).valid, false);
     assert.equal(ExampleSchema.validate(undefined).valid, false);
@@ -439,69 +418,66 @@ await test("type.oneOf()", async (context) => {
 });
 
 
-await test("type.to()", async (context) => {
-  await context.test("to Boolean", () => {
+describe("type.to()", function () {
+  test("to Boolean", function () {
     assert.equal(type.to(Boolean).validate("foo").value, true);
     assert.equal(type.to(Boolean).validate("").value, false);
   });
   
-  await context.test("to String", () => {
+  test("to String", function () {
     assert.equal(type.to(String).validate(42).value, "42");
     assert.equal(type.to(String).validate(0).value, "0");
     assert.equal(type.to(String).validate([1, 2, 3]).value, "1,2,3");
   });
   
-  await context.test("numeric string to Number", () => {
+  test("numeric string to Number", function () {
     const result = type.to(Number).validate("42");
     assert.equal(result.valid, true);
     assert.equal(result.value, 42);
   });
   
-  await context.test(
-    "non-numeric string to Number is NaN but still valid",
-    () => {
-      const result = type.to(Number).validate("not-a-number");
-      assert.equal(result.valid, true);
-      assert.equal(Number.isNaN(result.value), true);
-    },
-  );
+  test("non-numeric string to Number is NaN but still valid", function () {
+    const result = type.to(Number).validate("not-a-number");
+    assert.equal(result.valid, true);
+    assert.equal(Number.isNaN(result.value), true);
+  });
   
-  await context.test("to Object wraps null", () => {
+  test("to Object wraps null", function () {
     const result = type.to(Object).validate(null);
     assert.deepEqual(result.value, {});
   });
   
-  await context.test("to Array", () => {
+  test("to Array", function () {
     const result = type.to(Array).validate("foo");
     assert.deepEqual(result.value, ["f", "o", "o"]);
   });
   
-  await context.test("to Date", () => {
+  test("to Date", function () {
     const result = type.to(Date).validate("2021-01-01");
     assert.equal(result.value instanceof Date, true);
     assert.equal(Number.isNaN(result.value.getTime()), false);
   });
   
-  await context.test("to BigInt", () => {
+  test("to BigInt", function () {
     const result = type.to(BigInt).validate("42");
     assert.equal(result.value, 42n);
   });
   
-  await context.test("unsupported type throws TypeError", () => {
+  test("unsupported type throws TypeError", function () {
     assert.throws(() => type.to("banana"), TypeError);
   });
 });
 
 
-await test("oneOf()", async (context) => {
+describe("oneOf()", function () {
   const ExampleSchema = schema(oneOf("red", "green", "blue"));
   
-  await context.test("with valid input", () => {
+  test("with valid input", function () {
     assert.equal(ExampleSchema.validate("red").valid, true);
     assert.equal(ExampleSchema.validate("green").valid, true);
   });
   
-  await context.test("with invalid input", () => {
+  test("with invalid input", function () {
     const result = ExampleSchema.validate("yellow");
     assert.equal(result.valid, false);
     assert.equal(result.errors.at(0) instanceof ValidationError, true);
@@ -509,20 +485,20 @@ await test("oneOf()", async (context) => {
 });
 
 
-await test("minLength() (generic)", async (context) => {
-  await context.test("with valid values", () => {
+describe("minLength() (generic)", function () {
+  test("with valid values", function () {
     const validator = minLength(5);
     assert.equal(validator.validate("hello").valid, true);
     assert.equal(validator.validate(["h", "e", "l", "l", "o"]).valid, true);
   });
   
-  await context.test("with invalid values", () => {
+  test("with invalid values", function () {
     const validator = minLength(5);
     assert.equal(validator.validate("hi").valid, false);
     assert.equal(validator.validate(["h", "i"]).valid, false);
   });
   
-  await context.test("with message override reading details", () => {
+  test("with message override reading details", function () {
     const validator = minLength(3).message(
       (error) => `Must be at least ${error.details.minLength} chars`,
     );
@@ -530,14 +506,14 @@ await test("minLength() (generic)", async (context) => {
     assert.equal(result.errors.at(0).message, "Must be at least 3 chars");
   });
   
-  await context.test("rejects values without numeric length", () => {
+  test("rejects values without numeric length", function () {
     const validator = minLength(3);
     assert.equal(validator.validate(42).valid, false);
   });
 });
 
 
-await test("string.minLength()", async () => {
+test("string.minLength()", function () {
   const ExampleSchema = schema(string.minLength(3));
   assert.equal(ExampleSchema.validate("hello").valid, true);
   const result = ExampleSchema.validate("hi");
@@ -546,7 +522,7 @@ await test("string.minLength()", async () => {
 });
 
 
-await test("string.maxLength()", async () => {
+test("string.maxLength()", function () {
   const ExampleSchema = schema(string.maxLength(5));
   assert.equal(ExampleSchema.validate("hello").valid, true);
   const result = ExampleSchema.validate("hello world");
@@ -555,55 +531,55 @@ await test("string.maxLength()", async () => {
 });
 
 
-await test("string.url()", async (context) => {
+describe("string.url()", function () {
   const ExampleSchema = schema(string.url());
   
-  await context.test("bare domain", () => {
+  test("bare domain", function () {
     assert.equal(ExampleSchema.validate("example.com").valid, true);
   });
   
-  await context.test("full URL", () => {
+  test("full URL", function () {
     const result = ExampleSchema.validate("https://example.com/path");
     assert.equal(result.valid, true);
   });
   
-  await context.test("URL with port", () => {
+  test("URL with port", function () {
     const result = ExampleSchema.validate("https://example.com:8080");
     assert.equal(result.valid, true);
   });
   
-  await context.test("subdomain accepted", () => {
+  test("subdomain accepted", function () {
     assert.equal(ExampleSchema.validate("api.example.com").valid, true);
   });
   
-  await context.test("IP address rejected", () => {
+  test("IP address rejected", function () {
     assert.equal(ExampleSchema.validate("192.168.1.1").valid, false);
   });
   
-  await context.test("localhost rejected (not listed public domain)", () => {
+  test("localhost rejected (not listed public domain)", function () {
     assert.equal(ExampleSchema.validate("localhost").valid, false);
   });
   
-  await context.test("empty string rejected", () => {
+  test("empty string rejected", function () {
     const result = ExampleSchema.validate("");
     assert.equal(result.valid, false);
     assert.equal(result.errors.at(0) instanceof InvalidURLError, true);
   });
   
-  await context.test("garbage rejected", () => {
+  test("garbage rejected", function () {
     assert.equal(ExampleSchema.validate("not-a-url").valid, false);
   });
 });
 
 
-await test("string.email()", async (context) => {
+describe("string.email()", function () {
   const ExampleSchema = schema(string.email());
   
-  await context.test("with valid input", () => {
+  test("with valid input", function () {
     assert.equal(ExampleSchema.validate("user@example.com").valid, true);
   });
   
-  await context.test("with invalid inputs", () => {
+  test("with invalid inputs", function () {
     const invalid = [
       "not-an-email",
       "user@example",
@@ -629,17 +605,17 @@ await test("string.email()", async (context) => {
 });
 
 
-await test("string.isoDate()", async (context) => {
+describe("string.isoDate()", function () {
   const ExampleSchema = schema(string.isoDate());
   
-  await context.test("valid dates", () => {
+  test("valid dates", function () {
     assert.equal(ExampleSchema.validate("2024-01-01").valid, true);
     assert.equal(ExampleSchema.validate("2024-12-31").valid, true);
     assert.equal(ExampleSchema.validate("2024-02-29").valid, true); // leap year
     assert.equal(ExampleSchema.validate("2023-08-22").valid, true);
   });
   
-  await context.test("invalid format", () => {
+  test("invalid format", function () {
     assert.equal(ExampleSchema.validate("2024-1-1").valid, false);
     assert.equal(ExampleSchema.validate("24-01-01").valid, false);
     assert.equal(ExampleSchema.validate("2024/01/01").valid, false);
@@ -650,7 +626,7 @@ await test("string.isoDate()", async (context) => {
     assert.equal(result.errors.at(0) instanceof InvalidISODateError, true);
   });
   
-  await context.test("invalid rollover dates rejected", () => {
+  test("invalid rollover dates rejected", function () {
     assert.equal(ExampleSchema.validate("2024-02-30").valid, false);
     assert.equal(ExampleSchema.validate("2024-13-01").valid, false);
     assert.equal(ExampleSchema.validate("2023-02-29").valid, false); // non-leap
@@ -659,14 +635,14 @@ await test("string.isoDate()", async (context) => {
     assert.equal(ExampleSchema.validate("2023-22-08").valid, false);
   });
   
-  await context.test("non-string rejected", () => {
+  test("non-string rejected", function () {
     assert.equal(ExampleSchema.validate(42).valid, false);
     assert.equal(ExampleSchema.validate(null).valid, false);
   });
 });
 
 
-await test("number.min()", async () => {
+test("number.min()", function () {
   const ExampleSchema = schema(number.min(10));
   assert.equal(ExampleSchema.validate(15).valid, true);
   const result = ExampleSchema.validate(5);
@@ -675,7 +651,7 @@ await test("number.min()", async () => {
 });
 
 
-await test("number.max()", async () => {
+test("number.max()", function () {
   const ExampleSchema = schema(number.max(20));
   assert.equal(ExampleSchema.validate(15).valid, true);
   const result = ExampleSchema.validate(25);
@@ -684,7 +660,7 @@ await test("number.max()", async () => {
 });
 
 
-await test("number.finite()", async () => {
+test("number.finite()", function () {
   const ExampleSchema = schema(number.finite());
   assert.equal(ExampleSchema.validate(42).valid, true);
   const result = ExampleSchema.validate(Infinity);
@@ -693,7 +669,7 @@ await test("number.finite()", async () => {
 });
 
 
-await test("number.integer()", async () => {
+test("number.integer()", function () {
   const ExampleSchema = schema(number.integer());
   assert.equal(ExampleSchema.validate(42).valid, true);
   const result = ExampleSchema.validate(42.5);
@@ -702,7 +678,7 @@ await test("number.integer()", async () => {
 });
 
 
-await test("number.positive()", async () => {
+test("number.positive()", function () {
   const ExampleSchema = schema(number.positive());
   assert.equal(ExampleSchema.validate(42).valid, true);
   assert.equal(ExampleSchema.validate(0).valid, false);
@@ -712,7 +688,7 @@ await test("number.positive()", async () => {
 });
 
 
-await test("number.nonNegative()", async () => {
+test("number.nonNegative()", function () {
   const ExampleSchema = schema(number.nonNegative());
   assert.equal(ExampleSchema.validate(42).valid, true);
   assert.equal(ExampleSchema.validate(0).valid, true);
@@ -722,55 +698,48 @@ await test("number.nonNegative()", async () => {
 });
 
 
-await test("isEmpty()", async (context) => {
-  await context.test("primitives are never empty", () => {
+describe("isEmpty()", function () {
+  test("primitives are never empty", function () {
     assert.equal(isEmpty(0), false);
     assert.equal(isEmpty(false), false);
     assert.equal(isEmpty("x"), false);
     assert.equal(isEmpty(42), false);
   });
   
-  await context.test("strings/arrays use .length", () => {
+  test("strings/arrays use .length", function () {
     assert.equal(isEmpty(""), false); // string is primitive
     assert.equal(isEmpty([]), true);
     assert.equal(isEmpty([1]), false);
   });
   
-  await context.test("Maps/Sets use .size", () => {
+  test("Maps/Sets use .size", function () {
     assert.equal(isEmpty(new Map()), true);
     assert.equal(isEmpty(new Map([["a", 1]])), false);
     assert.equal(isEmpty(new Set()), true);
     assert.equal(isEmpty(new Set([1])), false);
   });
   
-  await context.test("plain objects check enumerable properties", () => {
+  test("plain objects check enumerable properties", function () {
     assert.equal(isEmpty({}), true);
     assert.equal(isEmpty({ a: 1 }), false);
   });
 });
 
 
-await test("async composition", async (context) => {
-  function asyncNotZero() {
-    return new Validator(async (value) => {
-      await Promise.resolve();
-      if (value === 0) throw new ValidationError("Must not be zero");
-    });
-  }
-  
-  await context.test("schema() awaits async child validators", async () => {
+describe("async composition", function () {
+  test("schema() awaits async child validators", async function () {
     const ExampleSchema = schema(asyncNotZero());
     const result = await ExampleSchema.validateAsync(0);
     assert.equal(result.valid, false);
     assert.equal(result.errors.at(0).message, "Must not be zero");
   });
   
-  await context.test("schema() sync validate throws on async child", () => {
+  test("schema() sync validate throws on async child", function () {
     const ExampleSchema = schema(asyncNotZero());
     assert.throws(() => ExampleSchema.validate(0), TypeError);
   });
   
-  await context.test("key() awaits async validators", async () => {
+  test("key() awaits async validators", async function () {
     const ExampleSchema = schema(key("n", asyncNotZero()));
     const ok = await ExampleSchema.validateAsync({ n: 1 });
     assert.equal(ok.valid, true);
@@ -779,45 +748,52 @@ await test("async composition", async (context) => {
     assert.deepEqual(bad.errors.at(0).path, ["n"]);
   });
   
-  await context.test("items() awaits async validators", async () => {
+  test("items() awaits async validators", async function () {
     const ExampleSchema = schema(items(asyncNotZero()));
     const bad = await ExampleSchema.validateAsync([1, 0, 2]);
     assert.equal(bad.valid, false);
     assert.deepEqual(bad.errors.at(0).path, [1]);
   });
   
-  await context.test("required() awaits async inner validators", async () => {
+  test("required() awaits async inner validators", async function () {
     const ExampleSchema = schema(required(asyncNotZero()));
     const bad = await ExampleSchema.validateAsync(0);
     assert.equal(bad.valid, false);
   });
   
-  await context.test("optional() awaits async inner validators", async () => {
+  test("optional() awaits async inner validators", async function () {
     const ExampleSchema = schema(optional(asyncNotZero()));
     const missing = await ExampleSchema.validateAsync(undefined);
     assert.equal(missing.valid, true);
     const bad = await ExampleSchema.validateAsync(0);
     assert.equal(bad.valid, false);
   });
+  
+  function asyncNotZero() {
+    return new Validator(async function (value) {
+      await Promise.resolve();
+      if (value === 0) throw new ValidationError("Must not be zero");
+    });
+  }
 });
 
 
-await test("string.* type guards", async (context) => {
-  await context.test("string.minLength rejects non-strings", () => {
+describe("string.* type guards", function () {
+  test("string.minLength rejects non-strings", function () {
     assert.equal(string.minLength(3).validate(42).valid, false);
     assert.equal(string.minLength(3).validate(null).valid, false);
     assert.equal(string.minLength(3).validate(undefined).valid, false);
   });
   
-  await context.test("string.maxLength rejects non-strings", () => {
+  test("string.maxLength rejects non-strings", function () {
     assert.equal(string.maxLength(3).validate(42).valid, false);
     assert.equal(string.maxLength(3).validate(null).valid, false);
   });
 });
 
 
-await test("number.* type strictness", async (context) => {
-  await context.test("rejects strings; use type.to(Number) to coerce", () => {
+describe("number.* type strictness", function () {
+  test("rejects strings; use type.to(Number) to coerce", function () {
     assert.equal(number.min(1).validate("5").valid, false);
     assert.equal(number.max(10).validate("5").valid, false);
     assert.equal(number.positive().validate("5").valid, false);
@@ -829,14 +805,14 @@ await test("number.* type strictness", async (context) => {
     assert.equal(result.value, 5);
   });
   
-  await context.test("rejects NaN across every bound check", () => {
+  test("rejects NaN across every bound check", function () {
     assert.equal(number.min(1).validate(NaN).valid, false);
     assert.equal(number.max(1).validate(NaN).valid, false);
     assert.equal(number.positive().validate(NaN).valid, false);
     assert.equal(number.nonNegative().validate(NaN).valid, false);
   });
   
-  await context.test("rejects null, undefined, booleans, objects", () => {
+  test("rejects null, undefined, booleans, objects", function () {
     const bad = [null, undefined, true, false, [], {}];
     for (const input of bad) {
       assert.equal(number.min(1).validate(input).valid, false);
@@ -845,24 +821,18 @@ await test("number.* type strictness", async (context) => {
 });
 
 
-await test("Validator as transform", async (context) => {
-  await context.test(
-    "transforms value when function returns non-undefined",
-    () => {
-      const validator = new Validator((number) => number * 2);
-      const result = validator.validate(5);
-      assert.equal(result.valid, true);
-      assert.equal(result.value, 10);
-    },
-  );
+describe("Validator as transform", function () {
+  test("transforms value when fn returns non-undefined", function () {
+    const validator = new Validator((number) => number * 2);
+    const result = validator.validate(5);
+    assert.equal(result.valid, true);
+    assert.equal(result.value, 10);
+  });
   
-  await context.test(
-    "passes value through when function returns undefined",
-    () => {
-      const validator = new Validator(() => undefined);
-      const result = validator.validate(5);
-      assert.equal(result.valid, true);
-      assert.equal(result.value, 5);
-    },
-  );
+  test("passes value through when fn returns undefined", function () {
+    const validator = new Validator(() => undefined);
+    const result = validator.validate(5);
+    assert.equal(result.valid, true);
+    assert.equal(result.value, 5);
+  });
 });

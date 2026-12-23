@@ -140,9 +140,9 @@ export class Validator {
   }
   
   async validateAsync(value) {
-    const validate = this.#validateAsyncFunction ?? this.#validateFunction;
+    const fn = this.#validateAsyncFunction ?? this.#validateFunction;
     try {
-      const returnValue = await validate(value);
+      const returnValue = await fn(value);
       if (typeof returnValue !== "undefined") value = returnValue;
       return ValidationResult.ok(value);
     } catch (errors) {
@@ -196,16 +196,14 @@ export class Validator {
 
 
 export function schema(...functionsOrValidators) {
-  const validators = functionsOrValidators.map((functionOrValidator, index) => {
-    if (functionOrValidator instanceof Validator) return functionOrValidator;
-    if (typeof functionOrValidator === "function") {
-      return new Validator(functionOrValidator);
-    }
+  const validators = functionsOrValidators.map((fn, index) => {
+    if (fn instanceof Validator) return fn;
+    if (typeof fn === "function") return new Validator(fn);
     throw Object.assign(
       new TypeError(
         `schema(): argument at index ${index} is not a function or Validator`,
       ),
-      { index, argument: functionOrValidator },
+      { index, argument: fn },
     );
   });
   
