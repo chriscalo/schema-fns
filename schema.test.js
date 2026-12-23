@@ -619,9 +619,9 @@ await test("string.email()", async (context) => {
       null,
       undefined,
     ];
-    for (const url of invalid) {
-      const result = ExampleSchema.validate(url);
-      assert.equal(result.valid, false, `expected invalid: ${url}`);
+    for (const email of invalid) {
+      const result = ExampleSchema.validate(email);
+      assert.equal(result.valid, false, `expected invalid: ${email}`);
     }
     const result = ExampleSchema.validate("bad");
     assert.equal(result.errors.at(0) instanceof InvalidEmailError, true);
