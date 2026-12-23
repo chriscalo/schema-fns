@@ -40,9 +40,18 @@ other validators.
 ### `.validate(value)` / `.validateAsync(value)`
 
 Returns a `ValidationResult`. On success, `{ valid: true, value }`. On failure,
-`{ valid: false, errors }`. `errors` is an array of `ValidationError` (or
-subclass) instances, each with a `path` describing where in the input the
-failure happened.
+`{ valid: false, error, errors }`:
+
+- `error` is a single `ValidationAggregateError`, ready to throw. Its `.errors` is
+  the full list.
+- `errors` is that same list: an array of `ValidationError` (or subclass)
+  instances, each with a `path` describing where in the input the failure
+  happened.
+
+```js
+const { valid, value, error } = UserSchema.validate(input);
+if (!valid) throw error;
+```
 
 ### `.test(value)` / `.testAsync(value)`
 
@@ -50,8 +59,8 @@ Returns a boolean.
 
 ### `.assert(value)` / `.assertAsync(value)`
 
-Returns the successful `ValidationResult`, or throws a `ValidationError` whose
-`.errors` is the full error list.
+Returns the successful `ValidationResult`, or throws the failed result's `error`:
+a `ValidationAggregateError` whose `.errors` is the full error list.
 
 ### `.message(stringOrFunction)`
 
@@ -225,7 +234,7 @@ upper.validate("hi").value; // "HI"
 
 ## Errors
 
-All errors subclass `ValidationError`:
+Each failure is a `ValidationError` or one of its subclasses:
 
 ```
 ValidationError
@@ -248,6 +257,9 @@ ValidationError
 
 Every error has a `path` describing its location in the input, and may carry a
 `details` object with context (`value`, `minLength`, etc.).
+
+`ValidationAggregateError` holds all of the failures from one validation. It
+extends the built-in `AggregateError`, not `ValidationError`.
 
 ## Migrating from 0.1.x
 

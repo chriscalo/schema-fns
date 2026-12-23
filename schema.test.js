@@ -52,6 +52,24 @@ await test("ValidationResult", async (ctx) => {
       TypeError,
     );
   });
+  
+  await ctx.test(".error holds every failure and is ready to throw", () => {
+    const errors = [new ValidationError("a"), new ValidationError("b")];
+    const { valid, error } = ValidationResult.error(errors);
+    assert.equal(valid, false);
+    assert.ok(error instanceof ValidationAggregateError);
+    assert.deepEqual(error.errors, errors);
+  });
+  
+  await ctx.test(".error is the same error each time", () => {
+    const result = ValidationResult.error([new ValidationError("a")]);
+    result.error.expose = true;
+    assert.equal(result.error.expose, true);
+  });
+  
+  await ctx.test(".error is undefined for a valid result", () => {
+    assert.equal(ValidationResult.ok(5).error, undefined);
+  });
 });
 
 
