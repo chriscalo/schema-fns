@@ -53,7 +53,7 @@ await test("ValidationResult", async (context) => {
     );
   });
   
-  await ctx.test(".error holds every failure and is ready to throw", () => {
+  await context.test(".error holds every failure and is ready to throw", () => {
     const errors = [new ValidationError("a"), new ValidationError("b")];
     const { valid, error } = ValidationResult.error(errors);
     assert.equal(valid, false);
@@ -61,13 +61,13 @@ await test("ValidationResult", async (context) => {
     assert.deepEqual(error.errors, errors);
   });
   
-  await ctx.test(".error is the same error each time", () => {
+  await context.test(".error is the same error each time", () => {
     const result = ValidationResult.error([new ValidationError("a")]);
     result.error.expose = true;
     assert.equal(result.error.expose, true);
   });
   
-  await ctx.test(".error is undefined for a valid result", () => {
+  await context.test(".error is undefined for a valid result", () => {
     assert.equal(ValidationResult.ok(5).error, undefined);
   });
 });
