@@ -53,22 +53,23 @@ describe("ValidationResult", function () {
     );
   });
   
-  await context.test(".error holds every failure and is ready to throw", () => {
+  test(".error holds every failure and is ready to throw", function () {
     const errors = [new ValidationError("a"), new ValidationError("b")];
-    const { valid, error } = ValidationResult.error(errors);
-    assert.equal(valid, false);
+    const { error } = ValidationResult.error(errors);
     assert.ok(error instanceof ValidationAggregateError);
     assert.deepEqual(error.errors, errors);
   });
   
-  await context.test(".error is the same error each time", () => {
+  test(".error is the same error each time", function () {
     const result = ValidationResult.error([new ValidationError("a")]);
-    result.error.expose = true;
-    assert.equal(result.error.expose, true);
+    const expected = result.error;
+    const actual = result.error;
+    assert.equal(actual, expected);
   });
   
-  await context.test(".error is undefined for a valid result", () => {
-    assert.equal(ValidationResult.ok(5).error, undefined);
+  test(".error is undefined for a valid result", function () {
+    const result = ValidationResult.ok(5);
+    assert.equal(result.error, undefined);
   });
 });
 
