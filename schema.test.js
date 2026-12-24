@@ -52,6 +52,25 @@ describe("ValidationResult", function () {
       TypeError,
     );
   });
+  
+  test(".error holds every failure and is ready to throw", function () {
+    const errors = [new ValidationError("a"), new ValidationError("b")];
+    const { error } = ValidationResult.error(errors);
+    assert.ok(error instanceof ValidationAggregateError);
+    assert.deepEqual(error.errors, errors);
+  });
+  
+  test(".error is the same error each time", function () {
+    const result = ValidationResult.error([new ValidationError("a")]);
+    const expected = result.error;
+    const actual = result.error;
+    assert.equal(actual, expected);
+  });
+  
+  test(".error is undefined for a valid result", function () {
+    const result = ValidationResult.ok(5);
+    assert.equal(result.error, undefined);
+  });
 });
 
 

@@ -53,6 +53,8 @@ export class NonNegativeNumberError extends ValidationError {}
 
 
 export class ValidationResult {
+  #error;
+  
   static ok(value) {
     return new ValidationResult({ valid: true, value });
   }
@@ -74,6 +76,14 @@ export class ValidationResult {
       this.valid = false;
       this.errors = errors;
     }
+  }
+  
+  // One error to throw, created on first use because composed schemas make many
+  // failed results that nothing ever throws.
+  get error() {
+    if (this.valid) return undefined;
+    this.#error ??= new ValidationAggregateError(this.errors);
+    return this.#error;
   }
 }
 
@@ -179,17 +189,13 @@ export class Validator {
   
   assert(value) {
     const result = this.validate(value);
-    if (!result.valid) {
-      throw new ValidationAggregateError(result.errors);
-    }
+    if (!result.valid) throw result.error;
     return result;
   }
 
   async assertAsync(value) {
     const result = await this.validateAsync(value);
-    if (!result.valid) {
-      throw new ValidationAggregateError(result.errors);
-    }
+    if (!result.valid) throw result.error;
     return result;
   }
 }
