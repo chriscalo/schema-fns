@@ -42,11 +42,10 @@ other validators.
 Returns a `ValidationResult`. On success, `{ valid: true, value }`. On failure,
 `{ valid: false, error, errors }`:
 
-- `error` is a single `ValidationAggregateError`, ready to throw. Its `.errors` is
-  the full list.
-- `errors` is that same list: an array of `ValidationError` (or subclass)
-  instances, each with a `path` describing where in the input the failure
-  happened.
+- `errors` is an array of `ValidationError` (or subclass) instances, each with a
+  `path` describing where in the input the failure happened.
+- `error` is a single `ValidationAggregateError`, ready to throw. Its own
+  `.errors` array holds the same failures.
 
 ```js
 const { valid, value, error } = UserSchema.validate(input);
