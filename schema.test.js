@@ -14,6 +14,7 @@ import {
   PositiveNumberError, NonNegativeNumberError,
   isEmpty,
 } from "./schema.js";
+import * as schemaModule from "./schema.js";
 
 
 test("ValidationError", function () {
@@ -854,4 +855,19 @@ describe("Validator as transform", function () {
     assert.equal(result.valid, true);
     assert.equal(result.value, 5);
   });
+});
+
+test("every error class says its own name", function () {
+  const errorClasses = Object.entries(schemaModule).filter(isErrorClass);
+  assert.ok(errorClasses.length > 0);
+  
+  for (const [exportName, ErrorClass] of errorClasses) {
+    const isAggregate = ErrorClass.prototype instanceof AggregateError;
+    const error = isAggregate ? new ErrorClass([]) : new ErrorClass({});
+    assert.equal(error.name, exportName);
+  }
+  
+  function isErrorClass([, value]) {
+    return value?.prototype instanceof Error;
+  }
 });
