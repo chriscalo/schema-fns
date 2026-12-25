@@ -3,6 +3,7 @@ import { parseDomain } from "parse-domain";
 
 
 export class ValidationError extends Error {
+  name = "ValidationError";
   path = [];
 
   constructor(messageOrOptions, extrasArg = undefined) {
@@ -25,9 +26,13 @@ export class ValidationAggregateError extends AggregateError {
   }
 }
 
-export class RequiredError extends ValidationError {}
+export class RequiredError extends ValidationError {
+  name = "RequiredError";
+}
 
 export class MinLengthError extends ValidationError {
+  name = "MinLengthError";
+
   constructor({ message, minLength, ...extras }) {
     super({
       message: message ?? `Value must be at least ${minLength} in length`,
@@ -37,19 +42,57 @@ export class MinLengthError extends ValidationError {
   }
 }
 
-export class MinimumStringLengthError extends ValidationError {}
-export class MaximumStringLengthError extends ValidationError {}
-export class MissingKeyError extends ValidationError {}
-export class WrongTypeValidationError extends ValidationError {}
-export class InvalidURLError extends ValidationError {}
-export class InvalidEmailError extends ValidationError {}
-export class InvalidISODateError extends ValidationError {}
-export class MinimumNumberError extends ValidationError {}
-export class MaximumNumberError extends ValidationError {}
-export class FiniteNumberError extends ValidationError {}
-export class NonIntegerError extends ValidationError {}
-export class PositiveNumberError extends ValidationError {}
-export class NonNegativeNumberError extends ValidationError {}
+export class MinimumStringLengthError extends ValidationError {
+  name = "MinimumStringLengthError";
+}
+
+export class MaximumStringLengthError extends ValidationError {
+  name = "MaximumStringLengthError";
+}
+
+export class MissingKeyError extends ValidationError {
+  name = "MissingKeyError";
+}
+
+export class WrongTypeValidationError extends ValidationError {
+  name = "WrongTypeValidationError";
+}
+
+export class InvalidURLError extends ValidationError {
+  name = "InvalidURLError";
+}
+
+export class InvalidEmailError extends ValidationError {
+  name = "InvalidEmailError";
+}
+
+export class InvalidISODateError extends ValidationError {
+  name = "InvalidISODateError";
+}
+
+export class MinimumNumberError extends ValidationError {
+  name = "MinimumNumberError";
+}
+
+export class MaximumNumberError extends ValidationError {
+  name = "MaximumNumberError";
+}
+
+export class FiniteNumberError extends ValidationError {
+  name = "FiniteNumberError";
+}
+
+export class NonIntegerError extends ValidationError {
+  name = "NonIntegerError";
+}
+
+export class PositiveNumberError extends ValidationError {
+  name = "PositiveNumberError";
+}
+
+export class NonNegativeNumberError extends ValidationError {
+  name = "NonNegativeNumberError";
+}
 
 
 export class ValidationResult {

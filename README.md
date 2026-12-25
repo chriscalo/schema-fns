@@ -43,7 +43,8 @@ Returns a `ValidationResult`. On success, `{ valid: true, value }`. On failure,
 `{ valid: false, error, errors }`:
 
 - `errors` is an array of `ValidationError` (or subclass) instances, each with a
-  `path` describing where in the input the failure happened.
+  `path` describing where in the input the failure happened, and a `name` that
+  says which kind of error it is, such as `"RequiredError"`.
 - `error` is a single `ValidationAggregateError`, ready to throw. Its own
   `.errors` array holds the same failures.
 
