@@ -52,7 +52,8 @@ const anyGoal = fc.record({
 
 test("the model and the table agree", async function () {
   const counts = { valid: 0, invalid: 0 };
-  await fc.assert(fc.asyncProperty(fc.oneof(anyGoal, validGoal), async function (goal) {
+  const goals = fc.oneof(anyGoal, validGoal);
+  await fc.assert(fc.asyncProperty(goals, async function (goal) {
     const isValid = GoalModel.schemaFor("output").test({ ...goal, id: 1 });
     counts[isValid ? "valid" : "invalid"] += 1;
     
