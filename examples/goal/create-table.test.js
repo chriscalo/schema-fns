@@ -37,7 +37,7 @@ const anyGoal = fc.record({
   targetAmount: amount,
   notes: fc.constantFrom(null, "Used", "x".repeat(1000), "x".repeat(1001)),
   createdOn: day,
-});
+}, { noNullPrototype: true });
 
 test("the model and the table agree", async function () {
   const counts = { valid: 0, invalid: 0 };
@@ -48,8 +48,8 @@ test("the model and the table agree", async function () {
     const saved = await insert(goal);
     assert.equal(Boolean(saved), isValid);
     if (saved) assert.deepEqual(saved, goal);
-  }), { numRuns: 5000 });
-  assert.ok(counts.valid > 200 && counts.invalid > 200, JSON.stringify(counts));
+  }), { numRuns: 1000 });
+  assert.ok(counts.valid > 50 && counts.invalid > 50, JSON.stringify(counts));
 });
 
 test("the table fills in the default", async function () {

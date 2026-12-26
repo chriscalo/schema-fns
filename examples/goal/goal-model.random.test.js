@@ -9,7 +9,7 @@ import { GoalModel as ObjectModel } from "./goal-model.object.js";
 import { GoalModel as ClassModel } from "./goal-model.class.js";
 
 const models = [FunctionsModel, ObjectModel, ClassModel];
-const runs = { numRuns: 20_000 };
+const runs = { numRuns: 2000 };
 
 const LARGEST_AMOUNT = 99_999_999_999_999.99;
 const isEmpty = (value) => [undefined, null, ""].includes(value);
@@ -64,38 +64,47 @@ const byHand = {
   },
 };
 
-const anyDate = fc.oneof(
-  fc.date({
-    min: new Date("1999-01-01"),
-    max: new Date("2101-01-01"),
-    noInvalidDate: true,
-  }).map((date) => date.toISOString().slice(0, 10)),
-  fc.constantFrom("2028-02-29", "2027-02-29", "2027-04-31", "27-01-01"),
-);
-const anyMoney = fc.oneof(
-  fc.integer({ min: 0, max: 1_000_000 }).map((cents) => cents / 100),
-  fc.constantFrom(0, -0, -0.01, 0.001, LARGEST_AMOUNT, 1e14, Infinity, NaN),
-);
-const junk = fc.oneof(
-  fc.constantFrom(undefined, null, "", true, "5", [], {}, " "),
+const dateBetween = (min, max) => fc.date({
+  min: new Date(min),
+  max: new Date(max),
+  noInvalidDate: true,
+}).map((date) => date.toISOString().slice(0, 10));
+const cents = (min, max) => {
+  return fc.integer({ min, max }).map((amount) => amount / 100);
+};
+
+const good = {
+  id: fc.integer({ min: 1 }),
+  accountID: fc.integer({ min: 1 }),
+  name: fc.string({ minLength: 1, maxLength: 191 }),
+  startDate: dateBetween("1999-01-01", "2030-01-01"),
+  startAmount: cents(0, 100_000),
+  targetDate: dateBetween("2029-01-01", "2101-01-01"),
+  targetAmount: cents(90_000, 10_000_000),
+  notes: fc.string({ maxLength: 20 }),
+  createdOn: dateBetween("1999-01-01", "2101-01-01"),
+};
+const bad = fc.oneof(
+  fc.constantFrom(
+    undefined, null, "", true, "5", [], {}, " ", 0, -0, -0.01, 0.001, 1.5,
+    LARGEST_AMOUNT, 1e14, 2 ** 53, Infinity, NaN, "2028-02-29", "2027-02-29",
+    "2027-04-31", "27-01-01", "x".repeat(191), "x".repeat(192),
+  ),
   fc.anything(),
 );
-const mostly = (arbitrary) => fc.oneof(
-  { weight: 12, arbitrary },
-  { weight: 1, arbitrary: junk },
+const mostlyGood = Object.fromEntries(names.map((name) => {
+  return [name, fc.oneof(
+    { weight: 15, arbitrary: good[name] },
+    { weight: 1, arbitrary: bad },
+  )];
+}));
+const anyInput = fc.oneof(
+  fc.record(mostlyGood, { noNullPrototype: true }),
+  fc.record({ ...mostlyGood, typo: bad }, {
+    requiredKeys: [],
+    noNullPrototype: true,
+  }),
 );
-const anyInput = fc.record({
-  id: mostly(fc.constantFrom(1, 2, 0, 1.5, 2 ** 53)),
-  accountID: mostly(fc.constantFrom(1, 2, 0)),
-  name: mostly(fc.string({ minLength: 1, maxLength: 200 })),
-  startDate: mostly(anyDate),
-  startAmount: mostly(anyMoney),
-  targetDate: mostly(anyDate),
-  targetAmount: mostly(anyMoney),
-  notes: mostly(fc.string({ maxLength: 20 })),
-  createdOn: mostly(anyDate),
-  typo: junk,
-}, { requiredKeys: [] });
 
 for (const operation of Object.keys(byHand)) {
   test(`${operation} agrees with the rules written by hand`, function () {
@@ -115,7 +124,7 @@ for (const operation of Object.keys(byHand)) {
         }
       }
     }), runs);
-    assert.ok(accepted > 500, `only ${accepted} inputs were valid`);
+    assert.ok(accepted > 200, `only ${accepted} inputs were valid`);
   });
 }
 

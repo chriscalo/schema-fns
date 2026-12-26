@@ -871,3 +871,18 @@ test("every error class says its own name", function () {
     return value?.prototype instanceof Error;
   }
 });
+
+test("required() accepts parsed JSON with its own valueOf", function () {
+  const input = JSON.parse(`{ "valueOf": 0 }`);
+  assert.equal(required().test(input), true);
+});
+
+test("number.decimalPlaces()", function () {
+  const money = number.decimalPlaces(2);
+  for (const value of [0, 5, 0.1, 19.99, -3.25]) {
+    assert.equal(money.test(value), true);
+  }
+  for (const value of [0.001, 19.999, NaN, Infinity, "5", null]) {
+    assert.equal(money.test(value), false);
+  }
+});
