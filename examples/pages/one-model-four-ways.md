@@ -51,22 +51,18 @@ export const Goal = model({
 
 ```javascript
 export class Goal extends Model {
-  static id = new IdentifierField();
-  static accountID = new ReferenceField(immutable());
-  static name = new TitleField();
-  static startDate = new DateField();
-  static startAmount = new MoneyField(min(0), defaultsTo(0));
-  static targetDate = new DateField();
-  static targetAmount = new MoneyField(min(0));
-  static notes = new TextField(maxLength(1000), optional());
-  static createdOn = new DateField(outputOnly());
+  id = new IdentifierField();
+  accountID = new ReferenceField(immutable());
+  name = new TitleField();
+  startDate = new DateField();
+  startAmount = new MoneyField(min(0), defaultsTo(0));
+  targetDate = new DateField();
+  targetAmount = new MoneyField(min(0));
+  notes = new TextField(maxLength(1000), optional());
+  createdOn = new DateField(outputOnly());
   
-  static endsAfterItStarts = new DateOrderRule("startDate", "targetDate");
-  static targetCoversStart = new ComparisonRule(
-    "startAmount",
-    "<=",
-    "targetAmount",
-  );
+  endsAfterItStarts = new DateOrderRule("startDate", "targetDate");
+  targetCoversStart = new ComparisonRule("startAmount", "<=", "targetAmount");
   
   get amountToSave() {
     return this.targetAmount - this.startAmount;
@@ -78,22 +74,18 @@ export class Goal extends Model {
 
 ```javascript
 export class Goal extends Model {
-  static id = identifier();
-  static accountID = reference(immutable());
-  static name = title();
-  static startDate = date();
-  static startAmount = money(min(0), defaultsTo(0));
-  static targetDate = date();
-  static targetAmount = money(min(0));
-  static notes = text(maxLength(1000), optional());
-  static createdOn = date(outputOnly());
+  id = identifier();
+  accountID = reference(immutable());
+  name = title();
+  startDate = date();
+  startAmount = money(min(0), defaultsTo(0));
+  targetDate = date();
+  targetAmount = money(min(0));
+  notes = text(maxLength(1000), optional());
+  createdOn = date(outputOnly());
   
-  static endsAfterItStarts = dateOrderRule("startDate", "targetDate");
-  static targetCoversStart = comparisonRule(
-    "startAmount",
-    "<=",
-    "targetAmount",
-  );
+  endsAfterItStarts = dateOrderRule("startDate", "targetDate");
+  targetCoversStart = comparisonRule("startAmount", "<=", "targetAmount");
   
   get amountToSave() {
     return this.targetAmount - this.startAmount;
@@ -106,7 +98,7 @@ export class Goal extends Model {
 ```javascript
 const { value } = Goal.createSchema.validate(input);
 
-const goal = new Goal(record);
+const goal = Goal.from(record);
 const changed = goal.patch({ targetAmount: 6000 });
 
 changed.isSameEntity(goal); // true

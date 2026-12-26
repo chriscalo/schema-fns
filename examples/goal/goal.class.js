@@ -7,22 +7,18 @@ import {
 } from "#/examples/viaticus/field-classes.js";
 
 export class Goal extends Model {
-  static id = new IdentifierField();
-  static accountID = new ReferenceField(immutable());
-  static name = new TitleField();
-  static startDate = new DateField();
-  static startAmount = new MoneyField(min(0), defaultsTo(0));
-  static targetDate = new DateField();
-  static targetAmount = new MoneyField(min(0));
-  static notes = new TextField(maxLength(1000), optional());
-  static createdOn = new DateField(outputOnly());
+  id = new IdentifierField();
+  accountID = new ReferenceField(immutable());
+  name = new TitleField();
+  startDate = new DateField();
+  startAmount = new MoneyField(min(0), defaultsTo(0));
+  targetDate = new DateField();
+  targetAmount = new MoneyField(min(0));
+  notes = new TextField(maxLength(1000), optional());
+  createdOn = new DateField(outputOnly());
   
-  static endsAfterItStarts = new DateOrderRule("startDate", "targetDate");
-  static targetCoversStart = new ComparisonRule(
-    "startAmount",
-    "<=",
-    "targetAmount",
-  );
+  endsAfterItStarts = new DateOrderRule("startDate", "targetDate");
+  targetCoversStart = new ComparisonRule("startAmount", "<=", "targetAmount");
   
   get amountToSave() {
     return this.targetAmount - this.startAmount;

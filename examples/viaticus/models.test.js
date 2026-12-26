@@ -104,7 +104,7 @@ test("a password can be saved, and never comes back", function () {
     false,
   );
   
-  const changed = new User(user).patch({ password: "even longer" });
+  const changed = User.from(user).patch({ password: "even longer" });
   assert.equal(changed.password, "even longer");
   assert.deepEqual(JSON.parse(JSON.stringify(changed)), user);
 });

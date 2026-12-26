@@ -13,7 +13,7 @@ A model describes a kind of thing once: its fields, what a caller can do with ea
 ## Using a model
 
 ```javascript
-const goal = new Goal(record);
+const goal = Goal.from(record);
 
 goal.patch({ targetAmount: 6000 });
 // another Goal, with one field changed

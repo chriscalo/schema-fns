@@ -68,7 +68,7 @@ for (const [ style, Goal ] of Object.entries(styles)) {
     
     await t.test("replaces every editable field in an update", function () {
       const { notes, startAmount, ...input } = editable;
-      const updated = new Goal(goal).update({ ...input, name: "Car" });
+      const updated = Goal.from(goal).update({ ...input, name: "Car" });
       assert.deepEqual(plain(updated), {
         ...goal,
         name: "Car",
@@ -98,7 +98,7 @@ for (const [ style, Goal ] of Object.entries(styles)) {
     
     await t.test("changes only the given fields in a patch", function () {
       const before = structuredClone(goal);
-      assert.deepEqual(plain(new Goal(goal).patch({ targetAmount: 6000 })), {
+      assert.deepEqual(plain(Goal.from(goal).patch({ targetAmount: 6000 })), {
         ...goal,
         targetAmount: 6000,
       });
@@ -106,12 +106,12 @@ for (const [ style, Goal ] of Object.entries(styles)) {
     });
     
     await t.test("clears an optional field in a patch", function () {
-      assert.equal(new Goal(goal).patch({ id, notes: null }).notes, null);
+      assert.equal(Goal.from(goal).patch({ id, notes: null }).notes, null);
     });
     
     await t.test("goes back to the default when it's cleared", function () {
       const saved = { ...goal, startAmount: 100 };
-      const patched = new Goal(saved).patch({ id, startAmount: null });
+      const patched = Goal.from(saved).patch({ id, startAmount: null });
       assert.equal(patched.startAmount, 0);
     });
     
@@ -132,7 +132,7 @@ for (const [ style, Goal ] of Object.entries(styles)) {
     await t.test("checks a patch against the saved record", function () {
       const changes = { id, targetDate: "2026-06-01" };
       assert.deepEqual(problems(Goal, "patch", changes), []);
-      assert.throws(() => new Goal(goal).patch(changes), function (error) {
+      assert.throws(() => Goal.from(goal).patch(changes), function (error) {
         const [ { message } ] = error.errors;
         assert.equal(message, "targetDate must be after startDate");
         return true;
@@ -141,7 +141,7 @@ for (const [ style, Goal ] of Object.entries(styles)) {
     
     await t.test("rejects a change to a different record", function () {
       assert.throws(
-        () => new Goal(goal).patch({ id: 8, name: "Car" }),
+        () => Goal.from(goal).patch({ id: 8, name: "Car" }),
         /is for a different record/,
       );
     });
@@ -179,28 +179,38 @@ for (const [ style, Goal ] of Object.entries(styles)) {
     });
     
     await t.test("compares entities by ID, and records by value", function () {
-      const saved = new Goal(goal);
+      const saved = Goal.from(goal);
       const later = saved.patch({ name: "Car" });
       assert.equal(saved.isSameEntity(later), true);
       assert.equal(saved.isSameRecord(later), false);
-      assert.equal(saved.isSameRecord(new Goal(goal)), true);
+      assert.equal(saved.isSameRecord(Goal.from(goal)), true);
       assert.equal(saved.isSameEntity({ ...goal, id: 8 }), false);
       assert.equal(saved.isSameEntity(undefined), false);
     });
     
     await t.test("makes a record that can't be changed", function () {
-      const saved = new Goal(goal);
+      const saved = Goal.from(goal);
       assert.ok(saved instanceof Goal && saved instanceof Model);
       assert.throws(() => { saved.name = "Car"; }, TypeError);
       assert.deepEqual({ ...saved }, goal);
     });
     
+    await t.test("can't be made with new", function () {
+      for (const values of [[goal], [], [{}], [Symbol("read definitions")]]) {
+        assert.throws(() => new Goal(...values), /not new \w+\(record\)/);
+        assert.throws(
+          () => Reflect.construct(Goal, values),
+          /not new \w+\(record\)/,
+        );
+      }
+    });
+    
     await t.test("can't make a record that's wrong", function () {
       assert.throws(
-        () => new Goal({ ...goal, targetDate: "2026-01-01" }),
+        () => Goal.from({ ...goal, targetDate: "2026-01-01" }),
         hasValidationErrors,
       );
-      assert.throws(() => new Goal(newGoal), hasValidationErrors);
+      assert.throws(() => Goal.from(newGoal), hasValidationErrors);
     });
   });
 }
@@ -263,10 +273,6 @@ test("a mistake in a model is an error the first time it's used", async (t) => {
     "a field class given something that isn't a check": [
       /name: this has to be a kind of field/,
       { fields: { id: identifier(), name: new TextField({ maxLength: 5 }) } },
-    ],
-    "a field named like something that every model class has": [
-      /patchSchema: every model already has that name/,
-      { fields: { id: identifier(), patchSchema: text() } },
     ],
     "a field and a rule with the same name": [
       /low is in the model twice/,
@@ -352,8 +358,8 @@ test("an app can write its own field class", function () {
     static checks = [decimalPlaces(0), even()];
   }
   class Table extends Model {
-    static id = new IdentifierField();
-    static seats = new EvenNumberField(max(12));
+    id = new IdentifierField();
+    seats = new EvenNumberField(max(12));
   }
   
   assert.equal(Table.describe().fields.seats.custom, true);
@@ -379,11 +385,11 @@ test("a check written as a plain function still runs", function () {
 
 test("a field can be called name or description", function () {
   class Book extends Model {
-    static id = identifier();
-    static name = text();
-    static description = text(optional());
+    id = identifier();
+    name = text();
+    description = text(optional());
   }
-  const book = new Book({ id: 1, name: "Boats", description: null });
+  const book = Book.from({ id: 1, name: "Boats", description: null });
   assert.equal(book.name, "Boats");
   assert.deepEqual(Book.fieldsFor("create"), ["name", "description"]);
   assert.deepEqual(Object.keys(Book.describe().fields), [
@@ -391,8 +397,23 @@ test("a field can be called name or description", function () {
   ]);
 });
 
+test("a class that has a constructor still can't be made with new", () => {
+  class Book extends Model {
+    id = identifier();
+    
+    constructor(...values) {
+      super(...values);
+    }
+  }
+  assert.throws(() => new Book({ id: 1 }), {
+    message:
+      "Book records are made with Book.from(record), not new Book(record).",
+  });
+  assert.equal(Book.from({ id: 1 }).id, 1);
+});
+
 test("a class can have its own methods, which a change keeps", function () {
-  const saved = new ClassGoal(goal);
+  const saved = ClassGoal.from(goal);
   assert.equal(saved.amountToSave, 5000);
   assert.equal(saved.patch({ targetAmount: 6000 }).amountToSave, 6000);
 });

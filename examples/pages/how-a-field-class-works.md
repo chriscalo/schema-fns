@@ -25,9 +25,9 @@ A title has `TextField`'s check, that it's text, and then its own.
 A model can add more checks to one field, and say what a caller can do with it:
 
 ```javascript
-static name = new TitleField();
-static targetAmount = new MoneyField(min(0));
-static notes = new TextField(maxLength(1000), optional());
+name = new TitleField();
+targetAmount = new MoneyField(min(0));
+notes = new TextField(maxLength(1000), optional());
 ```
 
 Every check runs. `targetAmount` has to pass both `min(-9_999_999_999_999.99)` and `min(0)`, so in effect it can't be negative.
@@ -79,7 +79,7 @@ A field is required unless it says `optional()` or `defaultsTo()`.
 
 - `Goal.createSchema`, `Goal.updateSchema`, `Goal.patchSchema`, and `Goal.outputSchema`
 - `Goal.describe()`, the facts as plain data, which forms and tables read
-- `new Goal(record)`, which checks the whole record and then can't be changed
+- `Goal.from(record)`, which checks the whole record and then can't be changed
 
 ## Rules work the same way
 
@@ -90,7 +90,7 @@ export class DateOrderRule extends Rule {
   problem = "must be after";
 }
 
-static endsAfterItStarts = new DateOrderRule("startDate", "targetDate");
+endsAfterItStarts = new DateOrderRule("startDate", "targetDate");
 ```
 
 The error reads "targetDate must be after startDate", and it belongs to `targetDate`. The table gets `check ("startDate" < "targetDate")`.

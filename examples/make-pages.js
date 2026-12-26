@@ -66,7 +66,7 @@ async function goalPage() {
     javascript(`
 const { value } = Goal.createSchema.validate(input);
 
-const goal = new Goal(record);
+const goal = Goal.from(record);
 const changed = goal.patch({ targetAmount: 6000 });
 
 changed.isSameEntity(goal); // true

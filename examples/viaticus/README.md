@@ -31,12 +31,12 @@ A transaction has to have an account and an amount. A reminder has the same two 
 
 ```javascript
 // In Transaction
-static account = accountName();
-static amount = transactionAmount();
+account = accountName();
+amount = transactionAmount();
 
 // In Reminder
-static account = accountName(optional());
-static amount = transactionAmount(optional());
+account = accountName(optional());
+amount = transactionAmount(optional());
 ```
 
 ## What's left out

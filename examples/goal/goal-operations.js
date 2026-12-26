@@ -36,7 +36,7 @@ export function createGoalOperations({ Goal, database, today }) {
   async function findGoal(id) {
     const row = await database.find(id);
     if (!row) throw new NotFoundError("goal");
-    return new Goal(row);
+    return Goal.from(row);
   }
   
   async function replaceFields(input) {

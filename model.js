@@ -10,15 +10,15 @@ import {
  * operation, the inputs in a form, and the table in a database.
  * 
  *     class Goal extends Model {
- *       static id = identifier();
- *       static startDate = date();
- *       static targetDate = date();
+ *       id = identifier();
+ *       startDate = date();
+ *       targetDate = date();
  *       
- *       static inOrder = dateOrderRule("startDate", "targetDate");
+ *       inOrder = dateOrderRule("startDate", "targetDate");
  *     }
  * 
- * An instance is one record. It can't be made from a record that's wrong, and
- * it can't be changed afterward. A change makes another one.
+ * `Goal.from(record)` makes one record. It can't be made from a record that's
+ * wrong, and it can't be changed afterward. A change makes another one.
  */
 export class Model {
   static get createSchema() {
@@ -48,20 +48,34 @@ export class Model {
     return definitionOf(this).fieldsFor(operation);
   }
   
-  constructor(record) {
-    const recordSchema = definitionOf(new.target).schemaFor("record");
-    Object.assign(this, recordSchema.assert(record).value);
-    Object.freeze(this);
+  static from(record) {
+    const { value } = definitionOf(this).schemaFor("record").assert(record);
+    // This skips the constructor, which would put definitions in the fields.
+    const made = Object.create(this.prototype);
+    return Object.freeze(Object.assign(made, value));
+  }
+  
+  /** Only runs to read the definitions that a subclass has in its fields. */
+  constructor() {
+    const isReading = new.target === classToRead;
+    classToRead = null;
+    if (!isReading) {
+      const model = new.target.name || "Model";
+      throw new TypeError(
+        `${model} records are made with ${model}.from(record), not ` +
+        `new ${model}(record).`,
+      );
+    }
   }
   
   /** Returns a copy with every editable field replaced. */
   update(input) {
-    return this.#change("update", input);
+    return change(this, "update", input);
   }
   
   /** Returns a copy with only the given fields changed. */
   patch(changes) {
-    return this.#change("patch", changes);
+    return change(this, "patch", changes);
   }
   
   /** Whether two records are about the same thing. */
@@ -83,21 +97,30 @@ export class Model {
     const names = definitionOf(this.constructor).fieldsFor("output");
     return Object.fromEntries(names.map((name) => [name, this[name]]));
   }
-  
-  #change(operation, input) {
-    const { identifier, schemaFor } = definitionOf(this.constructor);
-    const changes = schemaFor(operation).assert({
-      [identifier]: this[identifier],
-      ...input,
-    }).value;
-    if (!this.isSameEntity(changes)) {
-      throw new TypeError(
-        `The input to ${operation}() is for a different record.`,
-      );
-    }
-    return new this.constructor({ ...this, ...changes });
-  }
 };
+
+// The one class that may be constructed next. Nothing outside this file can
+// set it, and it's good for one use.
+let classToRead = null;
+
+function readDefinitions(ModelClass) {
+  classToRead = ModelClass;
+  return Object.entries(new ModelClass());
+}
+
+function change(record, operation, input) {
+  const { identifier, schemaFor } = definitionOf(record.constructor);
+  const changes = schemaFor(operation).assert({
+    [identifier]: record[identifier],
+    ...input,
+  }).value;
+  if (!record.isSameEntity(changes)) {
+    throw new TypeError(
+      `The input to ${operation}() is for a different record.`,
+    );
+  }
+  return record.constructor.from({ ...record, ...changes });
+}
 
 /**
  * Makes a model without writing a class. Takes an object with `fields` and
@@ -108,22 +131,24 @@ export function model(...parts) {
     entriesIn(parts[0]) :
     parts.map(toEntry);
   
-  const ModelClass = class extends Model {};
-  // A class starts out with a name. Without it, a field called name keeps its
-  // place in the list.
-  delete ModelClass.name;
-  const names = new Set();
+  const definitions = {};
   for (const [ name, value ] of entries) {
-    if (names.has(name)) throw new TypeError(`${name} is in the model twice.`);
-    names.add(name);
-    // The same as writing `static name = value` in the class
-    Object.defineProperty(ModelClass, name, { value, enumerable: true });
+    if (Object.hasOwn(definitions, name)) {
+      throw new TypeError(`${name} is in the model twice.`);
+    }
+    definitions[name] = value;
   }
-  return ModelClass;
+  
+  return class extends Model {
+    constructor() {
+      super();
+      Object.assign(this, definitions);
+    }
+  };
 };
 
 export function field(name, ...checks) {
-  return new Part(name, numbered(schema(...checks)));
+  return new Part(name, schema(...checks));
 };
 
 export function rule(name, check) {
@@ -162,19 +187,9 @@ function entriesIn({ fields = {}, rules = {}, ...others }) {
  */
 export function kind(...checks) {
   return function makeField(...more) {
-    return numbered(schema(...checks, ...more));
+    return schema(...checks, ...more);
   };
 };
-
-// Fields are numbered as they're made, to know which came first.
-const numbers = new WeakMap();
-let lastNumber = 0;
-
-function numbered(field) {
-  lastNumber += 1;
-  numbers.set(field, lastNumber);
-  return field;
-}
 
 export const text = kind(string());
 export const wholeNumber = kind(number.integer());
@@ -193,7 +208,7 @@ export const identifier = kind(
 );
 
 export function choice(values, ...more) {
-  return numbered(schema(oneOf(...values), ...more));
+  return schema(oneOf(...values), ...more);
 };
 
 
@@ -261,7 +276,6 @@ export class Field {
   
   constructor(...checks) {
     this.checks = [...checksOf(new.target), ...checks];
-    numbered(this);
   }
 };
 
@@ -393,13 +407,14 @@ class Definition {
   #schemas = {};
   
   constructor(ModelClass) {
-    const statics = inOrder(Object.entries(ModelClass));
-    const givenRules = statics.filter(([ , value ]) => value instanceof Rule);
-    const checks = statics
+    const definitions = readDefinitions(ModelClass);
+    const givenRules = definitions
+      .filter(([ , value ]) => value instanceof Rule);
+    const checks = definitions
       .filter(([ , value ]) => !(value instanceof Rule))
       .map(([ name, value ]) => [name, toCheck(name, value)]);
-    for (const [ name ] of statics) {
-      if (reservedNames.has(name) || name in ModelClass.prototype) {
+    for (const [ name ] of definitions) {
+      if (name in ModelClass.prototype) {
         throw new TypeError(`${name}: every model already has that name.`);
       }
     }
@@ -443,22 +458,6 @@ class Definition {
   }
 }
 
-
-// `name` isn't one of them, so a field can have it.
-const reservedNames = new Set([
-  "createSchema", "updateSchema", "patchSchema", "outputSchema", "describe",
-  "fieldsFor",
-]);
-
-// Every class already has a `name`, so JavaScript lists a field called name
-// ahead of the ones written above it. This puts it back in its place.
-function inOrder(statics) {
-  const [ first, ...others ] = statics;
-  const number = numbers.get(first?.[1]);
-  if (first?.[0] !== "name" || number === undefined) return statics;
-  const next = others.findIndex(([ , value ]) => numbers.get(value) > number);
-  return others.toSpliced(next === -1 ? others.length : next, 0, first);
-}
 
 function toCheck(name, value) {
   if (value instanceof Validator) return value;
