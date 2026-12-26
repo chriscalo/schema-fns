@@ -97,6 +97,11 @@ export function immutable() {
   return labeled("immutable", []);
 };
 
+/** Added to a field that can be sent and never comes back, like a password. */
+export function inputOnly() {
+  return labeled("inputOnly", []);
+};
+
 /** Added to an optional field that gets this value when it's left out. */
 export function defaultsTo(defaultValue) {
   return labeled("defaultsTo", [], { defaultValue });
@@ -117,6 +122,7 @@ export class Field extends Validator {
       outputOnly: isOutputOnly = false,
       optional: isOptional = false,
       immutable: isImmutable = false,
+      inputOnly: isInputOnly = false,
       default: defaultValue,
       ...others
     } = options;
@@ -131,6 +137,7 @@ export class Field extends Validator {
     if (isOptional || hasDefault) labels.push({ label: "optional" });
     if (labels.length === 0) labels.push({ label: "required" });
     if (isImmutable) labels.push({ label: "immutable" });
+    if (isInputOnly) labels.push({ label: "inputOnly" });
     if (hasDefault) labels.push({ label: "defaultsTo", defaultValue });
     
     const FieldSchema = schema(...checks);
@@ -166,14 +173,18 @@ export class TextField extends Field {
 };
 
 export class NumberField extends Field {
-  constructor({ minimum, maximum, decimalPlaces, ...options } = {}) {
+  constructor(options = {}) {
+    const {
+      minimum, maximum, decimalPlaces, positive: isPositive = false, ...others
+    } = options;
     const checks = [number.finite()];
     if (minimum !== undefined) checks.push(number.min(minimum));
+    if (isPositive) checks.push(number.positive());
     if (maximum !== undefined) checks.push(number.max(maximum));
     if (decimalPlaces !== undefined) {
       checks.push(number.decimalPlaces(decimalPlaces));
     }
-    super(options, ...checks);
+    super(others, ...checks);
   }
 };
 
@@ -344,7 +355,15 @@ class ModelDefinition {
         `The input to ${operation}() is for a different record.`,
       );
     }
-    return this.schemaFor("output").assert({ ...record, ...changes }).value;
+    
+    // What never comes back can still be on its way to being saved.
+    const unseen = {};
+    for (const { name } of Object.values(this.fields).filter(isInputOnly)) {
+      if (Object.hasOwn(changes, name)) unseen[name] = changes[name];
+      delete changes[name];
+    }
+    const changed = this.schemaFor("output").assert({ ...record, ...changes });
+    return { ...changed.value, ...unseen };
   }
 }
 
@@ -381,7 +400,9 @@ class ModelField {
   }
   
   reasonNotAllowedIn(operation) {
-    if (operation === "output") return null;
+    if (operation === "output") {
+      return this.is("inputOnly") ? "never comes back" : null;
+    }
     if (this.is("outputOnly")) return "is set by the server";
     if (operation === "create") {
       return this.is("identifier") ? "is set by the server" : null;
@@ -534,19 +555,24 @@ function requireClearLabels(field) {
       outputOnly().
     `);
   }
-  if (kinds.length > 1) {
+  const canBeEmptyOutput = field.is("outputOnly") && field.is("optional");
+  if (kinds.length > 1 && !(kinds.length === 2 && canBeEmptyOutput)) {
     const list = kinds.map((kind) => `${kind}()`).join(" and ");
     throw new TypeError(`${field.name}: a field can't be both ${list}.`);
   }
   
-  const [ kind ] = kinds;
-  const isSetByCaller = kind === "required" || kind === "optional";
+  const isSetByCaller = !field.is("identifier") && !field.is("outputOnly");
   if (field.is("immutable") && !isSetByCaller) {
     throw new TypeError(
       `${field.name}: immutable() is only for a field that the caller sets.`,
     );
   }
-  if (field.is("defaultsTo") && kind !== "optional") {
+  if (field.is("inputOnly") && !isSetByCaller) {
+    throw new TypeError(
+      `${field.name}: inputOnly() is only for a field that the caller sets.`,
+    );
+  }
+  if (field.is("defaultsTo") && !field.is("optional")) {
     throw new TypeError(
       `${field.name}: defaultsTo() is only for an optional() field.`,
     );
@@ -634,6 +660,10 @@ function requireOperation(operation) {
 
 function isIdentifier(field) {
   return field.is("identifier");
+}
+
+function isInputOnly(field) {
+  return field.is("inputOnly");
 }
 
 function isKey(part) {

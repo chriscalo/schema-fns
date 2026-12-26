@@ -1,0 +1,177 @@
+// Every Viaticus model, written as classes.
+
+import { number } from "#/schema.js";
+import {
+  Model, Field, IdentifierField, TextField, DateField, BooleanField,
+  ChoiceField, DatesInOrder, IncreasingOrEqual,
+} from "#/model.js";
+import {
+  id, title, money, accountName, categoryName, transactionType,
+  transactionAmount, wholeNumber, quantity,
+} from "./checks.js";
+
+
+// Field types that Viaticus adds
+
+class ReferenceField extends Field {
+  constructor(options) {
+    super(options, id());
+  }
+}
+
+class TitleField extends Field {
+  constructor(options) {
+    super(options, title());
+  }
+}
+
+class AccountNameField extends Field {
+  constructor(options) {
+    super(options, accountName());
+  }
+}
+
+class CategoryNameField extends Field {
+  constructor(options) {
+    super(options, categoryName());
+  }
+}
+
+class TransactionTypeField extends Field {
+  constructor(options) {
+    super(options, transactionType());
+  }
+}
+
+class TransactionAmountField extends Field {
+  constructor(options) {
+    super(options, transactionAmount());
+  }
+}
+
+class QuantityField extends Field {
+  constructor(options) {
+    super(options, quantity());
+  }
+}
+
+class WholeNumberField extends Field {
+  constructor({ minimum, maximum, ...options } = {}) {
+    const checks = [wholeNumber()];
+    if (minimum !== undefined) checks.push(number.min(minimum));
+    if (maximum !== undefined) checks.push(number.max(maximum));
+    super(options, ...checks);
+  }
+}
+
+class MoneyField extends Field {
+  constructor({ minimum, positive: isPositive, ...options } = {}) {
+    const checks = [money()];
+    if (minimum !== undefined) checks.push(number.min(minimum));
+    if (isPositive) checks.push(number.positive());
+    super(options, ...checks);
+  }
+}
+
+
+// Shared by more than one model
+
+class OwnedModel extends Model {
+  id = new IdentifierField();
+  userID = new ReferenceField({ outputOnly: true });
+}
+
+class AccountBaseModel extends OwnedModel {
+  name = new TitleField();
+  include = new BooleanField({ outputOnly: true });
+}
+
+class TransactionBaseModel extends OwnedModel {
+  description = new TitleField();
+  account = new AccountNameField();
+  amount = new TransactionAmountField();
+}
+
+
+// The models
+
+export class AccountModel extends AccountBaseModel {
+  type = new ChoiceField({ choices: ["ASSET", "LIABILITY"] });
+  institutionID = new TextField({ maxLength: 32, optional: true });
+  websiteLink = new TextField({
+    maxLength: 2048,
+    format: "url",
+    optional: true,
+  });
+};
+
+export class ExpenseModel extends AccountBaseModel {
+  movingAverageDays = new WholeNumberField({ minimum: 1 });
+};
+
+export class GoalModel extends AccountBaseModel {
+  startDate = new DateField();
+  startAmount = new MoneyField({ default: 0, minimum: 0 });
+  targetDate = new DateField();
+  targetAmount = new MoneyField({ positive: true });
+  dailyAmount = new MoneyField({ outputOnly: true });
+  
+  endsAfterItStarts = new DatesInOrder(this.startDate, this.targetDate);
+  targetCoversStart = new IncreasingOrEqual(
+    this.startAmount,
+    this.targetAmount,
+  );
+};
+
+export class InvestmentModel extends AccountBaseModel {
+  cashBalance = new MoneyField({ default: 0 });
+};
+
+export class HoldingModel extends Model {
+  id = new IdentifierField();
+  investmentID = new ReferenceField({ immutable: true });
+  symbol = new TextField({ maxLength: 8 });
+  acquisitionDate = new DateField({ outputOnly: true, optional: true });
+  acquisitionPrice = new MoneyField();
+  quantity = new QuantityField();
+};
+
+export class TransactionModel extends TransactionBaseModel {
+  type = new TransactionTypeField({ optional: true });
+  category = new CategoryNameField({ optional: true });
+  date = new DateField();
+  bankID = new TextField({ maxLength: 128, outputOnly: true, optional: true });
+};
+
+export class ImportedTransactionModel extends TransactionBaseModel {
+  date = new DateField();
+  bankID = new TextField({ maxLength: 128 });
+};
+
+// A class can't pass a difference to its parent, so `account` and `amount` are
+// written again, and so are `type` and `category`.
+export class ReminderModel extends TransactionBaseModel {
+  account = new AccountNameField({ optional: true });
+  amount = new TransactionAmountField({ optional: true });
+  type = new TransactionTypeField({ optional: true });
+  category = new CategoryNameField({ optional: true });
+  startDate = new DateField();
+  monthsBetween = new WholeNumberField({ minimum: 0, maximum: 24 });
+  link = new TextField({ maxLength: 50, format: "url", optional: true });
+};
+
+export class TaskModel extends OwnedModel {
+  name = new TitleField({ outputOnly: true });
+  description = new TextField({ maxLength: 2048, outputOnly: true });
+  dueDate = new DateField({ outputOnly: true, optional: true });
+  complete = new BooleanField({ default: false });
+};
+
+export class UserModel extends Model {
+  id = new IdentifierField();
+  username = new TextField({ minLength: 3, maxLength: 20 });
+  password = new TextField({ minLength: 8, maxLength: 128, inputOnly: true });
+  firstName = new TextField({ maxLength: 20, optional: true });
+  lastName = new TextField({ maxLength: 20, optional: true });
+  email = new TextField({ maxLength: 50, format: "email", optional: true });
+};
