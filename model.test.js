@@ -4,7 +4,8 @@ import { Validator, ValidationError } from "#/schema.js";
 import {
   Model, model, field, rule, kind, identifier, text, wholeNumber, decimal,
   date, choice, optional, immutable, outputOnly, defaultsTo, minLength,
-  maxLength, min, dateOrderRule, comparisonRule, IdentifierField, TextField,
+  maxLength, min, max, decimalPlaces, dateOrderRule, comparisonRule,
+  IdentifierField, TextField,
   NumberField,
 } from "#/model.js";
 import { Goal as FunctionsGoal } from "#/examples/goal/goal.functions.js";
@@ -207,7 +208,7 @@ for (const [ style, Goal ] of Object.entries(styles)) {
 test("every style makes the same model", function () {
   const [ first, ...others ] = Object.values(styles);
   for (const other of others) {
-    assert.deepEqual(other.description, first.description);
+    assert.deepEqual(other.describe(), first.describe());
   }
 });
 
@@ -226,7 +227,7 @@ test("a mistake in a model is an error the first time it's used", async (t) => {
       { fields: { id: identifier(), size: optional() } },
     ],
     "something that isn't a field": [
-      /size: a field has to be a kind of field/,
+      /size: this has to be a kind of field, such as text\(\), or a rule/,
       { fields: { id: identifier(), size: text } },
     ],
     "a name that every model has": [
@@ -259,9 +260,20 @@ test("a mistake in a model is an error the first time it's used", async (t) => {
         rules: { inOrder: comparisonRule("startDate", "<", "startDate") },
       },
     ],
-    "an unknown option for a field class": [
-      /TextField has no maxLenght option/,
-      { fields: { id: identifier(), name: new TextField({ maxLenght: 5 }) } },
+    "a field class given something that isn't a check": [
+      /name: this has to be a kind of field/,
+      { fields: { id: identifier(), name: new TextField({ maxLength: 5 }) } },
+    ],
+    "a field named like something that every model class has": [
+      /patchSchema: every model already has that name/,
+      { fields: { id: identifier(), patchSchema: text() } },
+    ],
+    "a field and a rule with the same name": [
+      /low is in the model twice/,
+      {
+        fields: { id: identifier(), low: decimal(), high: decimal() },
+        rules: { low: comparisonRule("low", "<", "high") },
+      },
     ],
   };
   for (const [ mistake, [ expected, parts ] ] of Object.entries(mistakes)) {
@@ -300,7 +312,7 @@ test("a list of parts makes the same model as an object", function () {
     fields: { id: identifier(), low: decimal(), high: decimal() },
     rules: { inOrder: comparisonRule("low", "<=", "high") },
   });
-  assert.deepEqual(parts.description, object.description);
+  assert.deepEqual(parts.describe(), object.describe());
 });
 
 test("a field takes the strictest of its checks", function () {
@@ -310,7 +322,7 @@ test("a field takes the strictest of its checks", function () {
       code: text(maxLength(10), maxLength(5)),
       size: kind(choice(["S", "M", "L"]))(choice(["M", "L", "XL"])),
     },
-  }).description;
+  }).describe();
   assert.equal(fields.code.maxLength, 5);
   assert.deepEqual(fields.size.values, ["M", "L"]);
 });
@@ -323,7 +335,7 @@ test("an app can make its own kinds of field", function () {
       name: title(),
       subtitle: title(minLength(3), optional()),
     },
-  }).description;
+  }).describe();
   assert.deepEqual(fields.name, { type: "text", maxLength: 100 });
   assert.deepEqual(fields.subtitle, {
     type: "text", maxLength: 100, minLength: 3, optional: true,
@@ -331,21 +343,20 @@ test("an app can make its own kinds of field", function () {
 });
 
 test("an app can write its own field class", function () {
-  class EvenNumberField extends NumberField {
-    decimalPlaces = 0;
-    
-    check(value) {
+  function even() {
+    return new Validator(function requireEven(value) {
       if (value % 2 !== 0) throw new ValidationError("Must be even");
-    }
+    });
+  }
+  class EvenNumberField extends NumberField {
+    static checks = [decimalPlaces(0), even()];
   }
   class Table extends Model {
-    static fields = {
-      id: new IdentifierField(),
-      seats: new EvenNumberField({ max: 12 }),
-    };
+    static id = new IdentifierField();
+    static seats = new EvenNumberField(max(12));
   }
   
-  assert.equal(Table.description.fields.seats.custom, true);
+  assert.equal(Table.describe().fields.seats.custom, true);
   assert.deepEqual(problems(Table, "create", { seats: 4 }), []);
   assert.deepEqual(problems(Table, "create", { seats: 3 }), [
     "seats: Must be even",
@@ -363,6 +374,20 @@ test("a check written as a plain function still runs", function () {
   });
   assert.deepEqual(problems(Table, "create", { seats: 3 }), [
     "seats: Must be even",
+  ]);
+});
+
+test("a field can be called name or description", function () {
+  class Book extends Model {
+    static id = identifier();
+    static name = text();
+    static description = text(optional());
+  }
+  const book = new Book({ id: 1, name: "Boats", description: null });
+  assert.equal(book.name, "Boats");
+  assert.deepEqual(Book.fieldsFor("create"), ["name", "description"]);
+  assert.deepEqual(Object.keys(Book.describe().fields), [
+    "id", "name", "description",
   ]);
 });
 

@@ -259,7 +259,7 @@ function rowFor(fields) {
 }
 
 function fillsFor(oldFields, newFields) {
-  const { fields } = toModel(newFields).description;
+  const { fields } = toModel(newFields).describe();
   return Object.fromEntries(Object.keys(newFields)
     .filter((name) => !fields[name].optional)
     .map((name) => [`Goal.${name}`, values[name]]));

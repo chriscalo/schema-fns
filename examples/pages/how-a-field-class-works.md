@@ -2,71 +2,83 @@
 
 ## Write one
 
-A field class is a list of settings. Start from the closest one and change what's different:
+A field class lists its checks. Start from the closest class, and add what's different:
 
 ```javascript
 export class TitleField extends TextField {
-  maxLength = 191;
+  static checks = [maxLength(191)];
 }
 
 export class MoneyField extends NumberField {
-  decimalPlaces = 2;
-  min = -9_999_999_999_999.99;
-  max = 9_999_999_999_999.99;
+  static checks = [
+    decimalPlaces(2),
+    min(-9_999_999_999_999.99),
+    max(9_999_999_999_999.99),
+  ];
 }
 ```
+
+A title has `TextField`'s check, that it's text, and then its own.
 
 ## Use one
 
-A model can change any setting for one field:
+A model can add more checks to one field, and say what a caller can do with it:
 
 ```javascript
-name: new TitleField(),
-targetAmount: new MoneyField({ min: 0 }),
+static name = new TitleField();
+static targetAmount = new MoneyField(min(0));
+static notes = new TextField(maxLength(1000), optional());
 ```
 
-`targetAmount` starts with `NumberField`'s settings, `MoneyField` changes three of them, and this model changes `min` once more. The last one wins. A setting that doesn't exist, such as `maxLenght`, is an error.
+Every check runs. `targetAmount` has to pass both `min(-9_999_999_999_999.99)` and `min(0)`, so in effect it can't be negative.
 
-## Add a check that isn't a setting
+## What a check looks like
 
-Write a `check()` method that throws when a value is wrong:
+`maxLength(191)` is a function that returns a check. Shortened, from `schema.js`:
 
 ```javascript
-export class EvenNumberField extends NumberField {
-  decimalPlaces = 0;
-  
-  check(value) {
-    if (value % 2 !== 0) throw new ValidationError("Must be even");
-  }
+function maxLength(limit) {
+  return new Validator((value) => {
+    if (value.length > limit) {
+      throw new MaximumStringLengthError(…);
+    }
+  }).withFacts({ maxLength: limit });
 }
 ```
 
-It runs after the checks for the settings, so `value` is already a whole number. It isn't called for an empty value. A form and a schema both use it. A table can't, since it's JavaScript.
+- **JavaScript runs the function,** in a form and in a schema.
+- **A database reads the fact,** `{ maxLength: 191 }`, and makes the column `varchar(191)`.
 
-## The settings
-
-- Every field: `optional`, `default`, `outputOnly`, `immutable`, `inputOnly`
-- `TextField`: `minLength`, `maxLength`
-- `NumberField`: `min`, `max`, `moreThan`, `decimalPlaces`
-- `ChoiceField`: `choices`
-
-A field is required unless it says `optional` or has a `default`.
-
-## What happens with it
-
-A field class doesn't check anything itself. Its settings become the same schema functions that are already in this repo:
+## Write a check
 
 ```javascript
-new TitleField({ optional: true })
+function even() {
+  return new Validator((value) => {
+    if (value % 2 !== 0) throw new ValidationError("Must be even");
+  });
+}
 
-// becomes
-schema(string(), string.maxLength(191), optional())
+export class EvenNumberField extends NumberField {
+  static checks = [decimalPlaces(0), even()];
+}
 ```
+
+`even()` has no facts, so only JavaScript checks it. A table can't.
+
+## What there is to use
+
+- **Any field:** `optional()`, `defaultsTo(value)`, `outputOnly()`, `immutable()`, `inputOnly()`
+- **Text:** `minLength(n)`, `maxLength(n)`
+- **Numbers:** `min(n)`, `max(n)`, `moreThan(n)`, `decimalPlaces(n)`
+
+A field is required unless it says `optional()` or `defaultsTo()`.
+
+## What happens with it
 
 `Model` puts those together for every field, which gives:
 
 - `Goal.createSchema`, `Goal.updateSchema`, `Goal.patchSchema`, and `Goal.outputSchema`
-- `Goal.description`, the settings as plain data, which forms and tables read
+- `Goal.describe()`, the facts as plain data, which forms and tables read
 - `new Goal(record)`, which checks the whole record and then can't be changed
 
 ## Rules work the same way
@@ -78,7 +90,7 @@ export class DateOrderRule extends Rule {
   problem = "must be after";
 }
 
-endsAfterItStarts: new DateOrderRule("startDate", "targetDate"),
+static endsAfterItStarts = new DateOrderRule("startDate", "targetDate");
 ```
 
 The error reads "targetDate must be after startDate", and it belongs to `targetDate`. The table gets `check ("startDate" < "targetDate")`.

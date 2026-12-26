@@ -5,7 +5,7 @@ import { reactive, computed } from "vue";
  * has, what each input accepts, and what's wrong.
  */
 export function useModelForm({ model, operation, record = {}, submit }) {
-  const { fields } = model.description;
+  const { fields } = model.describe();
   const schema = model[`${operation}Schema`];
   const names = model.fieldsFor(operation);
   const saved = Object.fromEntries(names.map((name) => {

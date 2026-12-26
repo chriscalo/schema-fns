@@ -21,7 +21,7 @@ export const title = kind(text(), maxLength(191));
 
 ```javascript
 export class TitleField extends TextField {
-  maxLength = 191;
+  static checks = [maxLength(191)];
 }
 ```
 
@@ -31,12 +31,12 @@ A transaction has to have an account and an amount. A reminder has the same two 
 
 ```javascript
 // In Transaction
-account: accountName(),
-amount: transactionAmount(),
+static account = accountName();
+static amount = transactionAmount();
 
 // In Reminder
-account: accountName(optional()),
-amount: transactionAmount(optional()),
+static account = accountName(optional());
+static amount = transactionAmount(optional());
 ```
 
 ## What's left out

@@ -9,13 +9,18 @@ import {
  * between them, and everything else comes from those: the schema for each
  * operation, the inputs in a form, and the table in a database.
  * 
+ *     class Goal extends Model {
+ *       static id = identifier();
+ *       static startDate = date();
+ *       static targetDate = date();
+ *       
+ *       static inOrder = dateOrderRule("startDate", "targetDate");
+ *     }
+ * 
  * An instance is one record. It can't be made from a record that's wrong, and
  * it can't be changed afterward. A change makes another one.
  */
 export class Model {
-  static fields = {};
-  static rules = {};
-  
   static get createSchema() {
     return definitionOf(this).schemaFor("create");
   }
@@ -34,7 +39,7 @@ export class Model {
   }
   
   /** The fields and rules as plain data, for a form or a table to read. */
-  static get description() {
+  static describe() {
     return definitionOf(this).description;
   }
   
@@ -67,7 +72,7 @@ export class Model {
   
   /** Whether two records have the same value in every field. */
   isSameRecord(other) {
-    const { fields } = this.constructor.description;
+    const { fields } = definitionOf(this.constructor).description;
     return Object.keys(fields).every((name) => {
       return isSameValue(this[name], other?.[name]);
     });
@@ -75,7 +80,7 @@ export class Model {
   
   /** Leaves out what never comes back, such as a password. */
   toJSON() {
-    const names = this.constructor.fieldsFor("output");
+    const names = definitionOf(this.constructor).fieldsFor("output");
     return Object.fromEntries(names.map((name) => [name, this[name]]));
   }
   
@@ -99,47 +104,51 @@ export class Model {
  * `rules`, or a list made with field() and rule().
  */
 export function model(...parts) {
-  const { fields, rules, ...others } = isPlainObject(parts[0]) ?
-    { fields: {}, rules: {}, ...parts[0] } :
-    collect(parts);
+  const entries = isPlainObject(parts[0]) ?
+    entriesIn(parts[0]) :
+    parts.map(toEntry);
+  
+  const ModelClass = class extends Model {};
+  // A class starts out with a name. Without it, a field called name keeps its
+  // place in the list.
+  delete ModelClass.name;
+  const names = new Set();
+  for (const [ name, value ] of entries) {
+    if (names.has(name)) throw new TypeError(`${name} is in the model twice.`);
+    names.add(name);
+    // The same as writing `static name = value` in the class
+    Object.defineProperty(ModelClass, name, { value, enumerable: true });
+  }
+  return ModelClass;
+};
+
+export function field(name, ...checks) {
+  return new Part(name, numbered(schema(...checks)));
+};
+
+export function rule(name, check) {
+  return new Part(name, check);
+};
+
+class Part {
+  constructor(name, value) {
+    Object.assign(this, { name, value });
+  }
+}
+
+function toEntry(part) {
+  if (!(part instanceof Part)) {
+    throw new TypeError("A model is made of field() and rule().");
+  }
+  return [part.name, part.value];
+}
+
+function entriesIn({ fields = {}, rules = {}, ...others }) {
   const [ unknown ] = Object.keys(others);
   if (unknown) {
     throw new TypeError(`A model has fields and rules, not ${unknown}.`);
   }
-  
-  return class extends Model {
-    static fields = fields;
-    static rules = rules;
-  };
-};
-
-export function field(name, ...checks) {
-  return new Part("fields", name, schema(...checks));
-};
-
-export function rule(name, check) {
-  return new Part("rules", name, check);
-};
-
-class Part {
-  constructor(group, name, value) {
-    Object.assign(this, { group, name, value });
-  }
-}
-
-function collect(parts) {
-  const model = { fields: {}, rules: {} };
-  for (const part of parts) {
-    if (!(part instanceof Part)) {
-      throw new TypeError("A model is made of field() and rule().");
-    }
-    const { group, name, value } = part;
-    if (Object.hasOwn(model[group], name)) {
-      throw new TypeError(`${name} is in the model twice.`);
-    }
-    model[group][name] = value;
-  }
-  return model;
+  return [...Object.entries(fields), ...Object.entries(rules)];
 }
 
 
@@ -153,9 +162,19 @@ function collect(parts) {
  */
 export function kind(...checks) {
   return function makeField(...more) {
-    return schema(...checks, ...more);
+    return numbered(schema(...checks, ...more));
   };
 };
+
+// Fields are numbered as they're made, to know which came first.
+const numbers = new WeakMap();
+let lastNumber = 0;
+
+function numbered(field) {
+  lastNumber += 1;
+  numbers.set(field, lastNumber);
+  return field;
+}
 
 export const text = kind(string());
 export const wholeNumber = kind(number.integer());
@@ -174,7 +193,7 @@ export const identifier = kind(
 );
 
 export function choice(values, ...more) {
-  return schema(oneOf(...values), ...more);
+  return numbered(schema(oneOf(...values), ...more));
 };
 
 
@@ -228,129 +247,64 @@ export function moreThan(limit) {
 // The same kinds of field, as classes
 
 /**
- * A field class lists its options, with a value for each. A subclass gives some
- * of them other values, and so does whoever makes a field:
+ * A field class lists its checks. A subclass adds to the ones that its parent
+ * has, and so does whoever makes a field:
  * 
  *     class TitleField extends TextField {
- *       maxLength = 191;
+ *       static checks = [maxLength(191)];
  *     }
  *     
- *     new TitleField({ optional: true });
+ *     new TitleField(optional());
  */
 export class Field {
-  identifier = false;
-  optional = false;
-  outputOnly = false;
-  immutable = false;
-  inputOnly = false;
-  default = undefined;
+  static checks = [];
   
-  #options;
-  
-  constructor(options = {}) {
-    this.#options = options;
-  }
-  
-  /** Turns the options into checks. */
-  checks() {
-    return [];
-  }
-  
-  /** For a subclass to throw a ValidationError when a value is wrong. */
-  check(value) {}
-  
-  toSchema() {
-    const unknown = Object.keys(this.#options).find((name) => !(name in this));
-    if (unknown) {
-      throw new TypeError(`${this.constructor.name} has no ${unknown} option.`);
-    }
-    
-    const settings = { ...this, ...this.#options };
-    const attributes = attributeNames
-      .filter((name) => settings[name])
-      .map((name) => attribute({ [name]: true }));
-    if (settings.default !== undefined) {
-      attributes.push(defaultsTo(settings.default));
-    }
-    const hasOwnCheck = this.check !== Field.prototype.check;
-    const ownChecks = hasOwnCheck ?
-      [new Validator((value) => void this.check(value))] :
-      [];
-    return schema(...this.checks(settings), ...ownChecks, ...attributes);
+  constructor(...checks) {
+    this.checks = [...checksOf(new.target), ...checks];
+    numbered(this);
   }
 };
 
-const attributeNames = [
-  "identifier", "optional", "outputOnly", "immutable", "inputOnly",
-];
+function checksOf(FieldClass) {
+  if (FieldClass === Field) return [];
+  const inherited = checksOf(Object.getPrototypeOf(FieldClass));
+  const added = Object.hasOwn(FieldClass, "checks") ? FieldClass.checks : [];
+  return [...inherited, ...added];
+}
 
 export class TextField extends Field {
-  minLength = undefined;
-  maxLength = undefined;
-  
-  checks(options) {
-    return [string(), ...limits(options, { minLength, maxLength })];
-  }
+  static checks = [string()];
 };
 
 export class WebAddressField extends TextField {
-  checks(options) {
-    return [...super.checks(options), string.url()];
-  }
+  static checks = [string.url()];
 };
 
 export class EmailAddressField extends TextField {
-  checks(options) {
-    return [...super.checks(options), string.email()];
-  }
+  static checks = [string.email()];
 };
 
 export class NumberField extends Field {
-  min = undefined;
-  max = undefined;
-  moreThan = undefined;
-  decimalPlaces = undefined;
-  
-  checks(options) {
-    return [
-      number.finite(),
-      ...limits(options, { min, max, moreThan, decimalPlaces }),
-    ];
-  }
+  static checks = [number.finite()];
 };
 
-export class IdentifierField extends NumberField {
-  identifier = true;
-  decimalPlaces = 0;
-  moreThan = 0;
-  max = Number.MAX_SAFE_INTEGER;
+export class IdentifierField extends Field {
+  static checks = [identifier()];
 };
 
 export class DateField extends Field {
-  checks() {
-    return [string.isoDate()];
-  }
+  static checks = [string.isoDate()];
 };
 
 export class BooleanField extends Field {
-  checks() {
-    return [type(Boolean)];
-  }
+  static checks = [type(Boolean)];
 };
 
 export class ChoiceField extends Field {
-  choices = [];
-  
-  checks({ choices }) {
-    return [oneOf(...choices)];
+  constructor(values, ...checks) {
+    super(oneOf(...values), ...checks);
   }
 };
-
-function limits(options, checks) {
-  return Object.entries(checks)
-    .filter(([ name ]) => options[name] !== undefined)
-    .map(([ name, check ]) => check(options[name]));
-}
 
 
 // Rules between two fields. A rule doesn't apply while either one is empty.
@@ -439,25 +393,25 @@ class Definition {
   #schemas = {};
   
   constructor(ModelClass) {
-    const checks = Object.entries(ModelClass.fields).map(([ name, given ]) => {
-      const check = given instanceof Field ? given.toSchema() : given;
-      if (!(check instanceof Validator)) {
-        throw new TypeError(`${name}: a field has to be a kind of field.`);
-      }
-      if (name in ModelClass.prototype) {
+    const statics = inOrder(Object.entries(ModelClass));
+    const givenRules = statics.filter(([ , value ]) => value instanceof Rule);
+    const checks = statics
+      .filter(([ , value ]) => !(value instanceof Rule))
+      .map(([ name, value ]) => [name, toCheck(name, value)]);
+    for (const [ name ] of statics) {
+      if (reservedNames.has(name) || name in ModelClass.prototype) {
         throw new TypeError(`${name}: every model already has that name.`);
       }
-      return [name, check];
-    });
+    }
     this.checks = Object.fromEntries(checks);
     
     const fields = Object.fromEntries(checks.map(([ name, check ]) => {
       return [name, Object.freeze(describeField(name, check))];
     }));
-    const rules = Object.entries(ModelClass.rules).map(([ name, given ]) => {
+    const rules = givenRules.map(([ name, given ]) => {
       return [name, Object.freeze(describeRule(name, given, fields))];
     });
-    this.rules = Object.values(ModelClass.rules);
+    this.rules = givenRules.map(([ , value ]) => value);
     this.description = Object.freeze({
       fields: Object.freeze(fields),
       rules: Object.freeze(Object.fromEntries(rules)),
@@ -489,6 +443,33 @@ class Definition {
   }
 }
 
+
+// `name` isn't one of them, so a field can have it.
+const reservedNames = new Set([
+  "createSchema", "updateSchema", "patchSchema", "outputSchema", "describe",
+  "fieldsFor",
+]);
+
+// Every class already has a `name`, so JavaScript lists a field called name
+// ahead of the ones written above it. This puts it back in its place.
+function inOrder(statics) {
+  const [ first, ...others ] = statics;
+  const number = numbers.get(first?.[1]);
+  if (first?.[0] !== "name" || number === undefined) return statics;
+  const next = others.findIndex(([ , value ]) => numbers.get(value) > number);
+  return others.toSpliced(next === -1 ? others.length : next, 0, first);
+}
+
+function toCheck(name, value) {
+  if (value instanceof Validator) return value;
+  if (value instanceof Field) {
+    const mistake = value.checks.find((check) => !(check instanceof Validator));
+    if (!mistake) return schema(...value.checks);
+  }
+  throw new TypeError(
+    `${name}: this has to be a kind of field, such as text(), or a rule.`,
+  );
+}
 
 function checkInput({ checks, rules, description }, operation, input) {
   if (!isPlainObject(input)) {

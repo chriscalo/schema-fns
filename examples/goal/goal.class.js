@@ -1,28 +1,28 @@
 import {
   Model, IdentifierField, TextField, DateField, DateOrderRule,
-  ComparisonRule,
+  ComparisonRule, optional, outputOnly, immutable, defaultsTo, maxLength, min,
 } from "#/model.js";
 import {
   TitleField, MoneyField, ReferenceField,
 } from "#/examples/viaticus/field-classes.js";
 
 export class Goal extends Model {
-  static fields = {
-    id: new IdentifierField(),
-    accountID: new ReferenceField({ immutable: true }),
-    name: new TitleField(),
-    startDate: new DateField(),
-    startAmount: new MoneyField({ min: 0, default: 0 }),
-    targetDate: new DateField(),
-    targetAmount: new MoneyField({ min: 0 }),
-    notes: new TextField({ maxLength: 1000, optional: true }),
-    createdOn: new DateField({ outputOnly: true }),
-  };
+  static id = new IdentifierField();
+  static accountID = new ReferenceField(immutable());
+  static name = new TitleField();
+  static startDate = new DateField();
+  static startAmount = new MoneyField(min(0), defaultsTo(0));
+  static targetDate = new DateField();
+  static targetAmount = new MoneyField(min(0));
+  static notes = new TextField(maxLength(1000), optional());
+  static createdOn = new DateField(outputOnly());
   
-  static rules = {
-    endsAfterItStarts: new DateOrderRule("startDate", "targetDate"),
-    targetCoversStart: new ComparisonRule("startAmount", "<=", "targetAmount"),
-  };
+  static endsAfterItStarts = new DateOrderRule("startDate", "targetDate");
+  static targetCoversStart = new ComparisonRule(
+    "startAmount",
+    "<=",
+    "targetAmount",
+  );
   
   get amountToSave() {
     return this.targetAmount - this.startAmount;

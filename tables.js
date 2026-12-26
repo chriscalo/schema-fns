@@ -10,7 +10,7 @@ export { mysql, postgres, sqlite };
  */
 export function describeTables(models) {
   return Object.fromEntries(Object.entries(models).map(([ name, model ]) => {
-    const { fields, rules } = model.description;
+    const { fields, rules } = model.describe();
     const columns = Object.entries(fields).map(([ fieldName, field ]) => {
       const facts = columnFacts.filter((fact) => field[fact] !== undefined);
       return [
