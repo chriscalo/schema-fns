@@ -86,6 +86,10 @@ export class NonIntegerError extends ValidationError {
   name = "NonIntegerError";
 }
 
+export class DecimalPlacesError extends ValidationError {
+  name = "DecimalPlacesError";
+}
+
 export class PositiveNumberError extends ValidationError {
   name = "PositiveNumberError";
 }
@@ -135,6 +139,7 @@ export class Validator {
   #validateFunction = () => {};
   #validateAsyncFunction = null;
   #messageFunction = null;
+  #facts = [{ custom: true }];
   
   constructor(validateFunction, validateAsyncFunction = null) {
     assert(
@@ -154,6 +159,17 @@ export class Validator {
     }
     this.#validateFunction = validateFunction;
     this.#validateAsyncFunction = validateAsyncFunction;
+  }
+  
+  // What this check says about a value, as data, such as `{ maxLength: 191 }`.
+  // Code can't be read by a form or turned into SQL, but data can.
+  get facts() {
+    return this.#facts;
+  }
+  
+  withFacts(...facts) {
+    this.#facts = facts;
+    return this;
   }
   
   message(stringOrFunction) {
@@ -284,7 +300,8 @@ export function schema(...functionsOrValidators) {
     return value;
   }
   
-  return new Validator(sync, async);
+  const facts = validators.flatMap((validator) => validator.facts);
+  return new Validator(sync, async).withFacts(...facts);
 }
 
 export function key(name, ...functionsOrValidators) {
@@ -302,7 +319,10 @@ export function key(name, ...functionsOrValidators) {
     return handleKeyResult(value, name, result);
   }
   
-  return new Validator(sync, async);
+  return new Validator(sync, async).withFacts({
+    key: name,
+    check: KeySchema,
+  });
 }
 
 export function items(...functionsOrValidators) {
@@ -429,7 +449,10 @@ export function required(...functionsOrValidators) {
     throw result.errors;
   }
   
-  return new Validator(sync, async);
+  return new Validator(sync, async).withFacts(
+    { label: "required" },
+    ...Inner.facts,
+  );
 }
 
 export function optional(...functionsOrValidators) {
@@ -449,7 +472,10 @@ export function optional(...functionsOrValidators) {
     throw result.errors;
   }
   
-  return new Validator(sync, async);
+  return new Validator(sync, async).withFacts(
+    { label: "optional" },
+    ...Inner.facts,
+  );
 }
 
 function isMissing(value) {
@@ -457,11 +483,16 @@ function isMissing(value) {
     value === null ||
     value === undefined ||
     Number.isNaN(value) ||
-    value?.valueOf?.() === "" ||
+    isEmptyString(value) ||
     value?.length === 0 ||
     value?.size === 0 ||
     isEmpty(value)
   );
+}
+
+// The value can be parsed JSON, where `valueOf` can be anything.
+function isEmptyString(value) {
+  return typeof value?.valueOf === "function" && value.valueOf() === "";
 }
 
 function missingError(value) {
@@ -491,7 +522,7 @@ export function type(Type) {
       message: `wrong type: expected ${typeName}, got ${typeof value}`,
       details: { expectedType: Type, value },
     });
-  });
+  }).withFacts({ type: Type });
 }
 
 type.oneOf = function typeOneOf(...allowedTypes) {
@@ -547,7 +578,7 @@ export function oneOf(...values) {
       });
     }
     return value;
-  });
+  }).withFacts({ values });
 }
 
 
@@ -589,7 +620,7 @@ string.minLength = function stringMinLength(minLength) {
         details: { value, minLength },
       });
     }
-  });
+  }).withFacts({ type: String }, { minLength });
 };
 
 string.maxLength = function stringMaxLength(maxLength) {
@@ -606,7 +637,7 @@ string.maxLength = function stringMaxLength(maxLength) {
         details: { value, maxLength },
       });
     }
-  });
+  }).withFacts({ type: String }, { maxLength });
 };
 
 string.url = function stringURL() {
@@ -633,7 +664,7 @@ string.url = function stringURL() {
         details: { value, error },
       });
     }
-  });
+  }).withFacts({ type: String }, { format: "url" });
 };
 
 string.email = function stringEmail() {
@@ -645,7 +676,7 @@ string.email = function stringEmail() {
         details: { value },
       });
     }
-  });
+  }).withFacts({ type: String }, { format: "email" });
 };
 
 string.isoDate = function stringIsoDate() {
@@ -667,7 +698,7 @@ string.isoDate = function stringIsoDate() {
         details: { value },
       });
     }
-  });
+  }).withFacts({ type: String }, { format: "date" });
 };
 
 
@@ -689,7 +720,7 @@ number.min = function numberMin(min) {
         details: { value, min },
       });
     }
-  });
+  }).withFacts({ type: Number }, { minimum: min });
 };
 
 number.max = function numberMax(max) {
@@ -706,7 +737,7 @@ number.max = function numberMax(max) {
         details: { value, max },
       });
     }
-  });
+  }).withFacts({ type: Number }, { maximum: max });
 };
 
 number.finite = function numberFinite() {
@@ -717,7 +748,7 @@ number.finite = function numberFinite() {
         details: { value },
       });
     }
-  });
+  }).withFacts({ type: Number });
 };
 
 number.integer = function numberInteger() {
@@ -728,7 +759,20 @@ number.integer = function numberInteger() {
         details: { value },
       });
     }
-  });
+  }).withFacts({ type: Number }, { decimalPlaces: 0 });
+};
+
+number.decimalPlaces = function numberDecimalPlaces(decimalPlaces) {
+  return new Validator((value) => {
+    const isRounded =
+      Number.isFinite(value) && Number(value.toFixed(decimalPlaces)) === value;
+    if (!isRounded) {
+      throw new DecimalPlacesError({
+        message: `Value can have at most ${decimalPlaces} decimal places`,
+        details: { value, decimalPlaces },
+      });
+    }
+  }).withFacts({ type: Number }, { decimalPlaces });
 };
 
 number.positive = function numberPositive() {
@@ -739,7 +783,7 @@ number.positive = function numberPositive() {
         details: { value },
       });
     }
-  });
+  }).withFacts({ type: Number }, { greaterThan: 0 });
 };
 
 number.nonNegative = function numberNonNegative() {
@@ -750,7 +794,7 @@ number.nonNegative = function numberNonNegative() {
         details: { value },
       });
     }
-  });
+  }).withFacts({ type: Number }, { minimum: 0 });
 };
 
 function isRealNumber(value) {
