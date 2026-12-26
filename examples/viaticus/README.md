@@ -10,7 +10,7 @@ All three share the same [checks](checks.js), and make the same ten models. The 
 
 ## What Viaticus models share
 
-- **A check:** a title is at most 191 characters, in six models.
+- **A check:** a title is at most 191 characters, in eight models.
 - **A group of fields:** accounts, expenses, goals, and investments all have an ID, a user, a name, and whether they're included in totals.
 - **A group inside a group:** transactions and tasks share only the ID and the user.
 - **A group with a difference in it:** a transaction has to have an account and an amount. A reminder has the same two fields, and can leave them out.
@@ -68,7 +68,7 @@ A function that makes a class would avoid that, but then the sharing is done by 
 - **More than one group.** A model can use any number of groups as functions or as objects. A class has one parent, so `type` and `category` are written in both models that have them.
 - **A group with a rule in it,** such as two dates that have to be in order. As functions, the fields and the rule are in one list. As an object, they're in two places, so using the group takes two steps.
 - **The same field twice.** As functions, it's an error. As objects and classes, the last one wins without saying so.
-- **A check used by a class** needs a field class around it. This has eight of them.
+- **A check used by a class** needs a field class around it. This has nine of them.
 
 ## Totals
 
