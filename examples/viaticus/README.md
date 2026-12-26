@@ -20,30 +20,34 @@ All three share the same [checks](checks.js), and make the same ten models. The 
 
 This is where the styles come apart.
 
-**As functions,** the difference is passed in. `required` and `optional` are functions, so the group can take either one:
+**As functions,** a shared field is defined once, and each model names the ones it uses. `optional("account")` is the shared field with one thing changed:
 
 ```javascript
-function transactionFields(kind) {
-  return [
-    ...ownedFields(),
-    required("description", title()),
-    kind("account", accountName()),
-    kind("amount", transactionAmount()),
-  ];
-}
+const transactionFields = sharedFields(
+  required("description", title()),
+  required("account", accountName()),
+  required("amount", transactionAmount()),
+  optional("type", transactionType()),
+  optional("category", categoryName()),
+);
 
 const TransactionModel = model(
-  ...transactionFields(required),
+  ownedFields("id", "userID"),
+  transactionFields("description", "account", "amount", "type", "category"),
   // …
 );
 
 const ReminderModel = model(
-  ...transactionFields(optional),
+  ownedFields("id", "userID"),
+  transactionFields("description", "type", "category"),
+  transactionFields(optional("account"), optional("amount")),
   // …
 );
 ```
 
-**As objects,** the same thing works, because the values in the object are the same functions.
+Every field a model has shows in the model. Only the checks are somewhere else.
+
+**As objects,** a function returns the group, and takes the difference as an argument. The model spreads the group into its fields, as in `...transactionFields(optional)`. That hides which fields the model has.
 
 **As classes,** a parent can't be told about the difference, so the fields are written again:
 
@@ -65,18 +69,19 @@ A function that makes a class would avoid that, but then the sharing is done by 
 
 ## Other differences
 
+- **Part of a group.** As functions, a model names only the fields it needs. An imported transaction leaves out `type` and `category`. As objects or classes, that takes another, smaller group.
 - **More than one group.** A model can use any number of groups as functions or as objects. A class has one parent, so `type` and `category` are written in both models that have them.
-- **A group with a rule in it,** such as two dates that have to be in order. As functions, the fields and the rule are in one list. As an object, they're in two places, so using the group takes two steps.
 - **The same field twice.** As functions, it's an error. As objects and classes, the last one wins without saying so.
+- **A name that's misspelled.** As functions, it's an error that lists the right names.
 - **A check used by a class** needs a field class around it. This has nine of them.
 
 ## Totals
 
 The ten models have 70 fields between them.
 
-- **Functions:** 42 fields written, in 92 lines
-- **Objects:** 42 fields written, in 114 lines
-- **Classes:** 46 fields written, in 132 lines
+- **Functions:** 42 fields defined, in 86 lines
+- **Objects:** 42 fields defined, in 114 lines
+- **Classes:** 46 fields defined, in 132 lines
 
 ## What's left out
 

@@ -6,7 +6,7 @@ import {
 import {
   Model, model, identifier, immutable, outputOnly, defaultsTo, datesInOrder,
   increasingOrEqual, IdentifierField, TextField, NumberField, DateField,
-  DatesInOrder,
+  DatesInOrder, sharedFields,
 } from "#/model.js";
 import { GoalModel as FunctionsModel } from
   "#/examples/goal/goal-model.functions.js";
@@ -324,6 +324,50 @@ test("a check written as a plain function still runs", function () {
   assert.deepEqual(problems(SeatModel, "create", { seats: 3 }), [
     "seats: Must be even",
   ]);
+});
+
+test("models can share fields", async function (t) {
+  const personFields = sharedFields(
+    required("name", string.maxLength(100)),
+    required("email", string.email()),
+  );
+  
+  await t.test("as they are", function () {
+    const { fields } = model(identifier("id"), personFields("name", "email"));
+    assert.deepEqual(fields.name.labels, ["required"]);
+    assert.equal(fields.name.maxLength, 100);
+  });
+  
+  await t.test("with one thing changed", function () {
+    const ContactModel = model(
+      identifier("id"),
+      personFields(required("name", string.maxLength(50)), optional("email")),
+    );
+    assert.equal(ContactModel.fields.name.maxLength, 50);
+    assert.deepEqual(ContactModel.fields.email.labels, ["optional"]);
+    assert.deepEqual(ContactModel.create({ name: "Sam" }), {
+      name: "Sam",
+      email: null,
+    });
+    const input = { name: "x".repeat(60), email: "sam" };
+    assert.deepEqual(problems(ContactModel, "create", input), [
+      "name: String must be no longer than 50 characters",
+      "email: Value must be a valid email address",
+    ]);
+  });
+  
+  await t.test("without changing the shared ones", function () {
+    model(identifier("id"), personFields(optional("name")));
+    const { fields } = model(identifier("id"), personFields("name"));
+    assert.deepEqual(fields.name.labels, ["required"]);
+  });
+  
+  await t.test("and a misspelled name is an error", function () {
+    assert.throws(
+      () => personFields("nmae"),
+      /nmae isn't a shared field\. These are: name, email/,
+    );
+  });
 });
 
 test("a class can build on another", function () {

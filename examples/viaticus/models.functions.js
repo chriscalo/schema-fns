@@ -5,7 +5,7 @@ import {
 } from "#/schema.js";
 import {
   model, identifier, immutable, outputOnly, inputOnly, defaultsTo,
-  datesInOrder, increasingOrEqual,
+  datesInOrder, increasingOrEqual, sharedFields,
 } from "#/model.js";
 import {
   id, title, money, accountName, categoryName, transactionType,
@@ -15,55 +15,44 @@ import {
 
 // Shared by more than one model
 
-function ownedFields() {
-  return [
-    identifier("id"),
-    outputOnly("userID", id()),
-  ];
-}
+const ownedFields = sharedFields(
+  identifier("id"),
+  outputOnly("userID", id()),
+);
 
-function accountFields() {
-  return [
-    ...ownedFields(),
-    required("name", title()),
-    outputOnly("include", type(Boolean)),
-  ];
-}
+const accountFields = sharedFields(
+  required("name", title()),
+  outputOnly("include", type(Boolean)),
+);
 
-// `kind` is required for a transaction, and optional for a reminder of one.
-function transactionFields(kind) {
-  return [
-    ...ownedFields(),
-    required("description", title()),
-    kind("account", accountName()),
-    kind("amount", transactionAmount()),
-  ];
-}
-
-function sortingFields() {
-  return [
-    optional("type", transactionType()),
-    optional("category", categoryName()),
-  ];
-}
+const transactionFields = sharedFields(
+  required("description", title()),
+  required("account", accountName()),
+  required("amount", transactionAmount()),
+  optional("type", transactionType()),
+  optional("category", categoryName()),
+);
 
 
 // The models
 
 export const AccountModel = model(
-  ...accountFields(),
+  ownedFields("id", "userID"),
+  accountFields("name", "include"),
   required("type", oneOf("ASSET", "LIABILITY")),
   optional("institutionID", string.maxLength(32)),
   optional("websiteLink", string.maxLength(2048), string.url()),
 );
 
 export const ExpenseModel = model(
-  ...accountFields(),
+  ownedFields("id", "userID"),
+  accountFields("name", "include"),
   required("movingAverageDays", wholeNumber(), number.min(1)),
 );
 
 export const GoalModel = model(
-  ...accountFields(),
+  ownedFields("id", "userID"),
+  accountFields("name", "include"),
   required("startDate", string.isoDate()),
   optional("startAmount", defaultsTo(0), money(), number.nonNegative()),
   required("targetDate", string.isoDate()),
@@ -75,7 +64,8 @@ export const GoalModel = model(
 );
 
 export const InvestmentModel = model(
-  ...accountFields(),
+  ownedFields("id", "userID"),
+  accountFields("name", "include"),
   optional("cashBalance", defaultsTo(0), money()),
 );
 
@@ -89,28 +79,30 @@ export const HoldingModel = model(
 );
 
 export const TransactionModel = model(
-  ...transactionFields(required),
-  ...sortingFields(),
+  ownedFields("id", "userID"),
+  transactionFields("description", "account", "amount", "type", "category"),
   required("date", string.isoDate()),
   outputOnly("bankID", optional(), string.maxLength(128)),
 );
 
 export const ImportedTransactionModel = model(
-  ...transactionFields(required),
+  ownedFields("id", "userID"),
+  transactionFields("description", "account", "amount"),
   required("date", string.isoDate()),
   required("bankID", string.maxLength(128)),
 );
 
 export const ReminderModel = model(
-  ...transactionFields(optional),
-  ...sortingFields(),
+  ownedFields("id", "userID"),
+  transactionFields("description", "type", "category"),
+  transactionFields(optional("account"), optional("amount")),
   required("startDate", string.isoDate()),
   required("monthsBetween", wholeNumber(), number.min(0), number.max(24)),
   optional("link", string.maxLength(50), string.url()),
 );
 
 export const TaskModel = model(
-  ...ownedFields(),
+  ownedFields("id", "userID"),
   outputOnly("name", title()),
   outputOnly("description", string.maxLength(2048)),
   outputOnly("dueDate", optional(), string.isoDate()),
