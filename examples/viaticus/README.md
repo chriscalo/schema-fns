@@ -1,57 +1,43 @@
 # Sharing between models
 
-This is every kind of record that Viaticus saves, ten in all, written in each of the three styles from [the goal example](../goal/README.md).
+This is every kind of record that Viaticus saves, ten in all, written in each style.
 
-- [As functions](models.functions.js)
-- [As objects](models.object.js)
-- [As classes](models.class.js)
+- [As functions](../pages/models-as-functions.md)
+- [As objects](../pages/models-as-objects.md)
+- [As classes with field classes](../pages/models-as-classes.md)
+- [As classes with field functions](../pages/models-as-classes-with-functions.md)
 
-The [tests](models.test.js) confirm that all three make the same ten models.
+The [tests](models.test.js) confirm that they all make the same ten models.
 
 ## The rule for sharing
 
 **Every model lists all of its own fields.** Nothing hides which ones it has.
 
-**Kinds of field are shared.** A title is at most 191 characters, in eight models. That's written once, in [`kinds.js`](kinds.js), with everything else that has a meaning of its own: money, a date, an account name, a type of transaction.
+**Kinds of field are shared.** A title is at most 191 characters, in eight models. That's written once, with everything else that has a meaning of its own: money, an account name, a type of transaction. See [the kinds of field](../pages/kinds-of-field.md).
 
 ```javascript
-export function title() {
-  return string.maxLength(191);
-};
-
-export function id() {
-  return schema(wholeNumber(), number.positive());
-};
+export const title = kind(text(), maxLength(191));
 ```
 
-Kinds are made from other kinds. An `id()` is a `wholeNumber()` that's also positive.
+```javascript
+export class TitleField extends TextField {
+  maxLength = 191;
+}
+```
 
 ## Almost the same
 
-A transaction has to have an account and an amount. A reminder has the same two fields, and can leave them out. The difference is the first word on the line, and what's the same is shared:
+A transaction has to have an account and an amount. A reminder has the same two fields, and can leave them out:
 
 ```javascript
-// In TransactionModel
-required("account", accountName()),
-required("amount", transactionAmount()),
+// In Transaction
+account: accountName(),
+amount: transactionAmount(),
 
-// In ReminderModel
-optional("account", accountName()),
-optional("amount", transactionAmount()),
+// In Reminder
+account: accountName(optional()),
+amount: transactionAmount(optional()),
 ```
-
-One more check goes on the end:
-
-```javascript
-required("acquisitionPrice", money()),
-required("targetAmount", money(), number.positive()),
-```
-
-## How the styles compare
-
-- **Functions:** 92 lines for the ten models. Every kind works as it is.
-- **Objects:** 114 lines, for the same kinds. The rest is nesting.
-- **Classes:** 99 lines, and 51 more for nine field classes that wrap the kinds. A check can only be added to a field if its class has an option for it.
 
 ## What's left out
 

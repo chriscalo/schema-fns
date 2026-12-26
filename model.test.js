@@ -1,22 +1,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { Validator, ValidationError } from "#/schema.js";
 import {
-  Validator, ValidationError, required, optional, string, number, oneOf, type,
-} from "#/schema.js";
-import {
-  Model, model, identifier, immutable, outputOnly, defaultsTo, datesInOrder,
-  increasingOrEqual, IdentifierField, TextField, NumberField, DateField,
-  DatesInOrder,
+  Model, model, field, rule, kind, identifier, text, wholeNumber, decimal,
+  date, choice, optional, immutable, outputOnly, defaultsTo, minLength,
+  maxLength, min, dateOrderRule, comparisonRule, IdentifierField, TextField,
+  NumberField,
 } from "#/model.js";
-import { GoalModel as FunctionsModel } from
-  "#/examples/goal/goal-model.functions.js";
-import { GoalModel as ObjectModel } from "#/examples/goal/goal-model.object.js";
-import { GoalModel as ClassModel } from "#/examples/goal/goal-model.class.js";
+import { Goal as FunctionsGoal } from "#/examples/goal/goal.functions.js";
+import { Goal as ObjectGoal } from "#/examples/goal/goal.object.js";
+import { Goal as ClassGoal } from "#/examples/goal/goal.class.js";
+import { Goal as CombinedGoal } from "#/examples/goal/goal.combined.js";
 
 const styles = {
-  functions: FunctionsModel,
-  object: ObjectModel,
-  class: ClassModel,
+  "functions": FunctionsGoal,
+  "an object": ObjectGoal,
+  "a class": ClassGoal,
+  "a class with function fields": CombinedGoal,
 };
 
 const newGoal = {
@@ -37,10 +37,10 @@ const goal = {
 
 const { id, createdOn, accountID, ...editable } = goal;
 
-for (const [ style, GoalModel ] of Object.entries(styles)) {
+for (const [ style, Goal ] of Object.entries(styles)) {
   test(`a model written as ${style}`, async function (t) {
     await t.test("creates, filling in what was left out", function () {
-      assert.deepEqual(GoalModel.create(newGoal), {
+      assert.deepEqual(Goal.createSchema.assert(newGoal).value, {
         ...newGoal,
         startAmount: 0,
         notes: null,
@@ -49,7 +49,7 @@ for (const [ style, GoalModel ] of Object.entries(styles)) {
     
     await t.test("rejects what a caller can't send in a create", function () {
       const input = { ...newGoal, id: 7, createdOn: "2026-12-26", nmae: "x" };
-      assert.deepEqual(problems(GoalModel, "create", input), [
+      assert.deepEqual(problems(Goal, "create", input), [
         "id: id is set by the server",
         "createdOn: createdOn is set by the server",
         "nmae: nmae isn't a field",
@@ -58,7 +58,7 @@ for (const [ style, GoalModel ] of Object.entries(styles)) {
     
     await t.test("reports every problem at once, by field", function () {
       const input = { name: "", startDate: "2027-02-30", targetAmount: "50" };
-      const paths = GoalModel.schemaFor("create").validate(input).errors
+      const paths = Goal.createSchema.validate(input).errors
         .map((error) => error.path.join());
       assert.deepEqual(Array.from(new Set(paths)), [
         "accountID", "name", "startDate", "targetDate", "targetAmount",
@@ -67,7 +67,8 @@ for (const [ style, GoalModel ] of Object.entries(styles)) {
     
     await t.test("replaces every editable field in an update", function () {
       const { notes, startAmount, ...input } = editable;
-      assert.deepEqual(GoalModel.update(goal, { ...input, id, name: "Car" }), {
+      const updated = new Goal(goal).update({ ...input, name: "Car" });
+      assert.deepEqual(plain(updated), {
         ...goal,
         name: "Car",
         notes: null,
@@ -77,7 +78,7 @@ for (const [ style, GoalModel ] of Object.entries(styles)) {
     
     await t.test("rejects an update with a field missing", function () {
       const { name, ...input } = editable;
-      assert.deepEqual(problems(GoalModel, "update", input), [
+      assert.deepEqual(problems(Goal, "update", input), [
         "id: id is required",
         "name: name is required",
       ]);
@@ -87,7 +88,7 @@ for (const [ style, GoalModel ] of Object.entries(styles)) {
       const changes = { id, accountID: 4, createdOn: "2027-01-01" };
       for (const operation of ["update", "patch"]) {
         const input = { ...editable, ...changes };
-        assert.deepEqual(problems(GoalModel, operation, input), [
+        assert.deepEqual(problems(Goal, operation, input), [
           "accountID: accountID can't be changed",
           "createdOn: createdOn is set by the server",
         ]);
@@ -96,7 +97,7 @@ for (const [ style, GoalModel ] of Object.entries(styles)) {
     
     await t.test("changes only the given fields in a patch", function () {
       const before = structuredClone(goal);
-      assert.deepEqual(GoalModel.patch(goal, { id, targetAmount: 6000 }), {
+      assert.deepEqual(plain(new Goal(goal).patch({ targetAmount: 6000 })), {
         ...goal,
         targetAmount: 6000,
       });
@@ -104,44 +105,42 @@ for (const [ style, GoalModel ] of Object.entries(styles)) {
     });
     
     await t.test("clears an optional field in a patch", function () {
-      assert.equal(GoalModel.patch(goal, { id, notes: null }).notes, null);
+      assert.equal(new Goal(goal).patch({ id, notes: null }).notes, null);
     });
     
     await t.test("goes back to the default when it's cleared", function () {
       const saved = { ...goal, startAmount: 100 };
-      const patched = GoalModel.patch(saved, { id, startAmount: null });
+      const patched = new Goal(saved).patch({ id, startAmount: null });
       assert.equal(patched.startAmount, 0);
     });
     
     await t.test("rejects a patch that clears a required field", function () {
       for (const empty of [null, ""]) {
-        assert.deepEqual(problems(GoalModel, "patch", { id, name: empty }), [
+        assert.deepEqual(problems(Goal, "patch", { id, name: empty }), [
           "name: name is required",
         ]);
       }
     });
     
     await t.test("rejects a patch that changes nothing", function () {
-      assert.deepEqual(problems(GoalModel, "patch", { id }), [
+      assert.deepEqual(problems(Goal, "patch", { id }), [
         ": A patch has to change at least one field",
       ]);
     });
     
     await t.test("checks a patch against the saved record", function () {
       const changes = { id, targetDate: "2026-06-01" };
-      assert.deepEqual(problems(GoalModel, "patch", changes), []);
-      assert.throws(() => GoalModel.patch(goal, changes), function (error) {
-        assert.equal(
-          error.errors[0].message,
-          "targetDate must be after startDate",
-        );
+      assert.deepEqual(problems(Goal, "patch", changes), []);
+      assert.throws(() => new Goal(goal).patch(changes), function (error) {
+        const [ { message } ] = error.errors;
+        assert.equal(message, "targetDate must be after startDate");
         return true;
       });
     });
     
     await t.test("rejects a change to a different record", function () {
       assert.throws(
-        () => GoalModel.patch(goal, { id: 8, name: "Car" }),
+        () => new Goal(goal).patch({ id: 8, name: "Car" }),
         /is for a different record/,
       );
     });
@@ -149,7 +148,7 @@ for (const [ style, GoalModel ] of Object.entries(styles)) {
     await t.test("rejects a record with too little or too much", function () {
       const { name, ...rest } = goal;
       const record = { ...rest, password: "secret" };
-      assert.deepEqual(problems(GoalModel, "output", record), [
+      assert.deepEqual(problems(Goal, "output", record), [
         "password: password isn't a field",
         "name: name is required",
       ]);
@@ -157,39 +156,50 @@ for (const [ style, GoalModel ] of Object.entries(styles)) {
     
     await t.test("rejects anything that isn't an object", function () {
       for (const input of [undefined, null, "goal", 5, [], [goal]]) {
-        assert.equal(GoalModel.schemaFor("create").test(input), false);
+        assert.equal(Goal.createSchema.test(input), false);
       }
     });
     
     await t.test("isn't fooled by names every object has", function () {
       const input = JSON.parse(`{ "__proto__": { "id": 1 }, "toString": 1 }`);
       assert.deepEqual(
-        problems(GoalModel, "create", { ...newGoal, toString: 1 }),
+        problems(Goal, "create", { ...newGoal, toString: 1 }),
         ["toString: toString isn't a field"],
       );
       assert.ok(
-        problems(GoalModel, "create", input)
+        problems(Goal, "create", input)
           .includes("__proto__: __proto__ isn't a field"),
       );
       const inherited = Object.create({ name: "Boat" });
       assert.ok(
-        problems(GoalModel, "create", inherited)
+        problems(Goal, "create", inherited)
           .includes("name: name is required"),
       );
     });
     
     await t.test("compares entities by ID, and records by value", function () {
-      const later = { ...goal, name: "Car" };
-      assert.equal(GoalModel.isSameEntity(goal, later), true);
-      assert.equal(GoalModel.isSameRecord(goal, later), false);
-      assert.equal(GoalModel.isSameRecord(goal, { ...goal }), true);
-      assert.equal(GoalModel.isSameEntity(goal, { ...goal, id: 8 }), false);
-      assert.equal(GoalModel.isSameEntity(newGoal, newGoal), false);
-      assert.equal(GoalModel.isSameEntity(undefined, undefined), false);
+      const saved = new Goal(goal);
+      const later = saved.patch({ name: "Car" });
+      assert.equal(saved.isSameEntity(later), true);
+      assert.equal(saved.isSameRecord(later), false);
+      assert.equal(saved.isSameRecord(new Goal(goal)), true);
+      assert.equal(saved.isSameEntity({ ...goal, id: 8 }), false);
+      assert.equal(saved.isSameEntity(undefined), false);
     });
     
-    await t.test("rejects an operation that doesn't exist", function () {
-      assert.throws(() => GoalModel.schemaFor("creat"), /"creat" isn't one of/);
+    await t.test("makes a record that can't be changed", function () {
+      const saved = new Goal(goal);
+      assert.ok(saved instanceof Goal && saved instanceof Model);
+      assert.throws(() => { saved.name = "Car"; }, TypeError);
+      assert.deepEqual({ ...saved }, goal);
+    });
+    
+    await t.test("can't make a record that's wrong", function () {
+      assert.throws(
+        () => new Goal({ ...goal, targetDate: "2026-01-01" }),
+        hasValidationErrors,
+      );
+      assert.throws(() => new Goal(newGoal), hasValidationErrors);
     });
   });
 }
@@ -197,167 +207,173 @@ for (const [ style, GoalModel ] of Object.entries(styles)) {
 test("every style makes the same model", function () {
   const [ first, ...others ] = Object.values(styles);
   for (const other of others) {
-    assert.deepEqual(plain(other.fields), plain(first.fields));
+    assert.deepEqual(other.description, first.description);
   }
 });
 
-test("a mistake in a model fails right away", async function (t) {
+test("a mistake in a model is an error the first time it's used", async (t) => {
   const mistakes = {
     "no identifier": [
       /needs one identifier/,
-      () => model(required("name", string())),
+      { fields: { name: text() } },
     ],
     "two identifiers": [
       /this has 2/,
-      () => model(identifier("id"), identifier("other")),
+      { fields: { id: identifier(), other: identifier() } },
     ],
-    "a field that doesn't say what kind it is": [
-      /name: say if it's an identifier\(\), required\(\)/,
-      () => model({ fields: { id: identifier(), name: string() } }),
+    "a field without a kind": [
+      /size: a field needs a kind/,
+      { fields: { id: identifier(), size: optional() } },
     ],
-    "a field that's two kinds": [
-      /can't be both required\(\) and optional\(\)/,
-      () => model(identifier("id"), required("name", optional())),
+    "something that isn't a field": [
+      /size: a field has to be a kind of field/,
+      { fields: { id: identifier(), size: text } },
     ],
-    "a default for a required field": [
-      /only for an optional\(\) field/,
-      () => model(identifier("id"), required("size", defaultsTo(1), number())),
+    "a name that every model has": [
+      /patch: every model already has that name/,
+      { fields: { id: identifier(), patch: text() } },
     ],
     "a field the server sets that's immutable": [
       /only for a field that the caller sets/,
-      () => model(identifier("id"), outputOnly("size", immutable(), number())),
+      { fields: { id: identifier(), size: text(immutable(), outputOnly()) } },
     ],
     "two types that disagree": [
       /can't be both/,
-      () => {
-        return model(
-          identifier("id"),
-          required("name", string.maxLength(5), number.min(1)),
-        );
-      },
+      { fields: { id: identifier(), size: text(min(1)) } },
     ],
     "a default that breaks its own checks": [
       hasValidationErrors,
-      () => {
-        return model(
-          identifier("id"),
-          optional("size", defaultsTo(0), number.min(1)),
-        );
-      },
+      { fields: { id: identifier(), size: decimal(min(1), defaultsTo(0)) } },
     ],
     "a rule for a field that isn't there": [
-      /names endDate, which isn't a field/,
-      () => {
-        return model(
-          identifier("id"),
-          required("startDate", string.isoDate()),
-          datesInOrder("startDate", "endDate"),
-        );
+      /inOrder: endDate isn't a field/,
+      {
+        fields: { id: identifier(), startDate: date() },
+        rules: { inOrder: dateOrderRule("startDate", "endDate") },
       },
     ],
     "a rule for the wrong type": [
       /compares a number, but startDate is a date/,
-      () => {
-        return model(
-          identifier("id"),
-          required("startDate", string.isoDate()),
-          increasingOrEqual("startDate", "startDate"),
-        );
+      {
+        fields: { id: identifier(), startDate: date() },
+        rules: { inOrder: comparisonRule("startDate", "<", "startDate") },
       },
-    ],
-    "the same field twice": [
-      /name is in the model twice/,
-      () => {
-        return model(
-          identifier("id"),
-          required("name", string()),
-          optional("name", string()),
-        );
-      },
-    ],
-    "an object with an unknown part": [
-      /has fields and rules, not feilds/,
-      () => model({ feilds: {} }),
     ],
     "an unknown option for a field class": [
-      /has no maxLenght option/,
-      () => new TextField({ maxLenght: 5 }),
-    ],
-    "a rule above its fields in a class": [
-      /comes after the rule/,
-      () => {
-        class EventModel extends Model {
-          id = new IdentifierField();
-          inOrder = new DatesInOrder(this.startDate, this.endDate);
-          startDate = new DateField();
-          endDate = new DateField();
-        }
-        return EventModel.fields;
-      },
+      /TextField has no maxLenght option/,
+      { fields: { id: identifier(), name: new TextField({ maxLenght: 5 }) } },
     ],
   };
-  
-  for (const [ mistake, [ expected, define ] ] of Object.entries(mistakes)) {
-    await t.test(mistake, () => assert.throws(define, expected));
+  for (const [ mistake, [ expected, parts ] ] of Object.entries(mistakes)) {
+    await t.test(mistake, function () {
+      assert.throws(() => model(parts).createSchema.test({}), expected);
+    });
   }
+  
+  await t.test("the same field twice", function () {
+    assert.throws(
+      () => model(field("name", text()), field("name", text())),
+      /name is in the model twice/,
+    );
+  });
+  
+  await t.test("an object with an unknown part", function () {
+    assert.throws(
+      () => model({ feilds: {} }),
+      /has fields and rules, not feilds/,
+    );
+  });
+  
+  await t.test("a comparison that doesn't exist", function () {
+    assert.throws(() => comparisonRule("low", "=>", "high"), /not =>/);
+  });
+});
+
+test("a list of parts makes the same model as an object", function () {
+  const parts = model(
+    field("id", identifier()),
+    field("low", decimal()),
+    field("high", decimal()),
+    rule("inOrder", comparisonRule("low", "<=", "high")),
+  );
+  const object = model({
+    fields: { id: identifier(), low: decimal(), high: decimal() },
+    rules: { inOrder: comparisonRule("low", "<=", "high") },
+  });
+  assert.deepEqual(parts.description, object.description);
 });
 
 test("a field takes the strictest of its checks", function () {
-  const { fields } = model(
-    identifier("id"),
-    required("code", string.maxLength(10), string.maxLength(5)),
-    required("size", oneOf("S", "M", "L"), oneOf("M", "L", "XL")),
-  );
+  const { fields } = model({
+    fields: {
+      id: identifier(),
+      code: text(maxLength(10), maxLength(5)),
+      size: kind(choice(["S", "M", "L"]))(choice(["M", "L", "XL"])),
+    },
+  }).description;
   assert.equal(fields.code.maxLength, 5);
   assert.deepEqual(fields.size.values, ["M", "L"]);
+});
+
+test("an app can make its own kinds of field", function () {
+  const title = kind(text(), maxLength(100));
+  const { fields } = model({
+    fields: {
+      id: identifier(),
+      name: title(),
+      subtitle: title(minLength(3), optional()),
+    },
+  }).description;
+  assert.deepEqual(fields.name, { type: "text", maxLength: 100 });
+  assert.deepEqual(fields.subtitle, {
+    type: "text", maxLength: 100, minLength: 3, optional: true,
+  });
+});
+
+test("an app can write its own field class", function () {
+  class EvenNumberField extends NumberField {
+    decimalPlaces = 0;
+    
+    check(value) {
+      if (value % 2 !== 0) throw new ValidationError("Must be even");
+    }
+  }
+  class Table extends Model {
+    static fields = {
+      id: new IdentifierField(),
+      seats: new EvenNumberField({ max: 12 }),
+    };
+  }
+  
+  assert.equal(Table.description.fields.seats.custom, true);
+  assert.deepEqual(problems(Table, "create", { seats: 4 }), []);
+  assert.deepEqual(problems(Table, "create", { seats: 3 }), [
+    "seats: Must be even",
+  ]);
+  assert.equal(Table.createSchema.test({ seats: 14 }), false);
+  assert.equal(Table.createSchema.test({ seats: "4" }), false);
 });
 
 test("a check written as a plain function still runs", function () {
   const isEven = new Validator(function requireEven(value) {
     if (value % 2 !== 0) throw new ValidationError("Must be even");
   });
-  const SeatModel = model(
-    identifier("id"),
-    required("seats", type(Number), isEven),
-  );
-  assert.equal(SeatModel.fields.seats.custom, true);
-  assert.deepEqual(problems(SeatModel, "create", { seats: 3 }), [
+  const Table = model({
+    fields: { id: identifier(), seats: wholeNumber(isEven) },
+  });
+  assert.deepEqual(problems(Table, "create", { seats: 3 }), [
     "seats: Must be even",
   ]);
 });
 
-test("an app can name its own kinds of field", function () {
-  function title() {
-    return string.maxLength(100);
-  }
-  function owner(name) {
-    return outputOnly(name, number.integer(), number.positive());
-  }
-  
-  const BookModel = model(
-    identifier("id"),
-    owner("userID"),
-    required("name", title()),
-    optional("subtitle", title(), string.minLength(3)),
-  );
-  const { userID, name, subtitle } = BookModel.fields;
-  assert.deepEqual(userID.labels, ["outputOnly"]);
-  assert.deepEqual([name.maxLength, subtitle.maxLength], [100, 100]);
-  assert.equal(subtitle.minLength, 3);
-  assert.equal(name.minLength, undefined);
+test("a class can have its own methods, which a change keeps", function () {
+  const saved = new ClassGoal(goal);
+  assert.equal(saved.amountToSave, 5000);
+  assert.equal(saved.patch({ targetAmount: 6000 }).amountToSave, 6000);
 });
 
-test("a class can build on another", function () {
-  class SharedGoalModel extends ClassModel {
-    ownerCount = new NumberField({ minimum: 2, decimalPlaces: 0 });
-  }
-  assert.ok(SharedGoalModel.fields.ownerCount);
-  assert.equal(ClassModel.fields.ownerCount, undefined);
-  assert.equal(SharedGoalModel.rules.length, 2);
-});
-
-function problems(GoalModel, operation, input) {
-  const { errors = [] } = GoalModel.schemaFor(operation).validate(input);
+function problems(Goal, operation, input) {
+  const { errors = [] } = Goal[`${operation}Schema`].validate(input);
   return errors.map(({ path, message }) => `${path.join(".")}: ${message}`);
 }
 

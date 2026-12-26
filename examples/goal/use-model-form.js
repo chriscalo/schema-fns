@@ -5,21 +5,23 @@ import { reactive, computed } from "vue";
  * has, what each input accepts, and what's wrong.
  */
 export function useModelForm({ model, operation, record = {}, submit }) {
-  const fields = model.fieldsFor(operation);
-  const saved = Object.fromEntries(fields.map((field) => {
-    return [field.name, record[field.name] ?? field.defaultValue ?? ""];
+  const { fields } = model.description;
+  const schema = model[`${operation}Schema`];
+  const names = model.fieldsFor(operation);
+  const saved = Object.fromEntries(names.map((name) => {
+    return [name, record[name] ?? fields[name].default ?? ""];
   }));
   const data = reactive({ ...saved });
   const status = reactive({ isTouched: false, serverErrors: [] });
   
   const errors = computed(function listErrors() {
-    const result = model.schemaFor(operation).validate({ ...data });
+    const result = schema.validate({ ...data });
     return [...(result.errors ?? []), ...status.serverErrors];
   });
   
   return reactive({
     data,
-    isChanged: computed(() => !model.isSameRecord(data, saved)),
+    isChanged: computed(() => names.some((name) => data[name] !== saved[name])),
     isValid: computed(() => errors.value.length === 0),
     input,
     error,
@@ -28,12 +30,12 @@ export function useModelForm({ model, operation, record = {}, submit }) {
   
   /** The attributes for a field's `<input>`, all from the model. */
   function input(name) {
-    const { type, maxLength, minimum, maximum, decimalPlaces, ...field } =
-      model.fields[name];
+    const { type, maxLength, minimum, maximum, decimalPlaces, optional } =
+      fields[name];
     return {
       name,
-      type: { string: "text", number: "number", date: "date" }[type],
-      required: field.labels.includes("required"),
+      type: type === "boolean" ? "checkbox" : type,
+      required: !optional && fields[name].default === undefined,
       maxlength: maxLength,
       min: minimum,
       max: maximum,
@@ -52,7 +54,7 @@ export function useModelForm({ model, operation, record = {}, submit }) {
     status.serverErrors = [];
     if (errors.value.length > 0) return;
     
-    const { value: input } = model.schemaFor(operation).validate({ ...data });
+    const { value: input } = schema.validate({ ...data });
     const result = await submit(input);
     if (!result.ok) {
       status.serverErrors = result.error.errors ?? [result.error];

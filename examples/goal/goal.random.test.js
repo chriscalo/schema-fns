@@ -4,17 +4,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fc from "fast-check";
-import { GoalModel as FunctionsModel } from "./goal-model.functions.js";
-import { GoalModel as ObjectModel } from "./goal-model.object.js";
-import { GoalModel as ClassModel } from "./goal-model.class.js";
+import { Goal as FunctionsGoal } from "./goal.functions.js";
+import { Goal as ObjectGoal } from "./goal.object.js";
+import { Goal as ClassGoal } from "./goal.class.js";
+import { Goal as CombinedGoal } from "./goal.combined.js";
 
-const models = [FunctionsModel, ObjectModel, ClassModel];
+const models = [FunctionsGoal, ObjectGoal, ClassGoal, CombinedGoal];
 const runs = { numRuns: 2000 };
 
-const LARGEST_AMOUNT = 99_999_999_999_999.99;
+const LARGEST_AMOUNT = 9_999_999_999_999.99;
 const checks = {
   id: isID,
-  accountID: isID,
+  accountID: isReference,
   name: isText(191),
   startDate: isDate,
   startAmount: isMoney,
@@ -47,7 +48,7 @@ const byHand = {
 
 const good = {
   id: fc.integer({ min: 1 }),
-  accountID: fc.integer({ min: 1 }),
+  accountID: fc.integer({ min: 1, max: 2_147_483_647 }),
   name: fc.string({ minLength: 1, maxLength: 191 }),
   startDate: dateBetween("1999-01-01", "2030-01-01"),
   startAmount: cents(0, 100_000),
@@ -86,8 +87,8 @@ for (const operation of Object.keys(byHand)) {
       const expected = isValidByHand(candidate, operation);
       if (expected) accepted += 1;
       
-      for (const GoalModel of models) {
-        const result = GoalModel.schemaFor(operation).validate(candidate);
+      for (const Goal of models) {
+        const result = Goal[`${operation}Schema`].validate(candidate);
         assert.equal(result.valid, expected);
         if (result.valid) {
           assert.deepEqual(result.value, resultByHand(candidate, operation));
@@ -147,6 +148,10 @@ function isEmpty(value) {
 
 function isID(value) {
   return Number.isSafeInteger(value) && value > 0;
+}
+
+function isReference(value) {
+  return isID(value) && value <= 2_147_483_647;
 }
 
 function isText(length) {

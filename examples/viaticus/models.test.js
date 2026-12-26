@@ -3,60 +3,62 @@ import assert from "node:assert/strict";
 import * as functions from "./models.functions.js";
 import * as object from "./models.object.js";
 import * as classes from "./models.class.js";
+import * as combined from "./models.combined.js";
 
 const names = Object.keys(functions);
 const samples = {
-  AccountModel: { name: "Checking", type: "ASSET", websiteLink: "bank.com" },
-  ExpenseModel: { name: "Food", movingAverageDays: 90 },
-  GoalModel: {
+  Account: { name: "Checking", type: "ASSET", websiteLink: "bank.com" },
+  Expense: { name: "Food", movingAverageDays: 90 },
+  Goal: {
     name: "Boat",
     startDate: "2027-01-01",
     targetDate: "2027-12-31",
     targetAmount: 5000,
   },
-  InvestmentModel: { name: "Retirement" },
-  HoldingModel: {
+  Investment: { name: "Retirement" },
+  Holding: {
     investmentID: 4, symbol: "VTI", acquisitionPrice: 210.5, quantity: 1.125,
   },
-  TransactionModel: {
+  Transaction: {
     description: "Groceries", account: "Checking", amount: -52.1,
     date: "2026-12-26",
   },
-  ImportedTransactionModel: {
+  ImportedTransaction: {
     description: "Groceries", account: "Checking", amount: -52.1,
     date: "2026-12-26", bankID: "20261226-1",
   },
-  ReminderModel: {
+  Reminder: {
     description: "Rent", startDate: "2027-01-01", monthsBetween: 1,
   },
-  TaskModel: {},
-  UserModel: { username: "sam", password: "long enough" },
+  Task: {},
+  User: { username: "sam", password: "long enough" },
 };
 const badValues = [
   undefined, null, "", "x", "x".repeat(3000), 0, -1, 1.5, 1.2345, 1e15, true,
   [], {}, "2027-02-30", "2027-06-01",
 ];
 
-test("all three styles have every model", function () {
+test("every style have every model", function () {
   assert.equal(names.length, 10);
   assert.deepEqual(Object.keys(object).sort(), names.toSorted());
   assert.deepEqual(Object.keys(classes).sort(), names.toSorted());
+  assert.deepEqual(Object.keys(combined).sort(), names.toSorted());
 });
 
 for (const name of names) {
-  test(`${name} is the same in all three styles`, function () {
-    const models = [functions[name], object[name], classes[name]];
+  test(`${name} is the same in every style`, function () {
+    const models = [functions, object, classes, combined]
+      .map((models) => models[name]);
     const [ first, ...others ] = models;
     for (const other of others) {
-      assert.deepEqual(plain(other.fields), plain(first.fields));
-      assert.equal(other.rules.length, first.rules.length);
+      assert.deepEqual(other.description, first.description);
     }
     
-    assert.ok(first.create(samples[name]));
+    assert.ok(first.createSchema.test(samples[name]));
     for (const input of variationsOf(samples[name], first)) {
       for (const operation of ["create", "update", "patch", "output"]) {
         const [ expected, ...actual ] = models.map((model) => {
-          return outcome(model.schemaFor(operation).validate(input));
+          return outcome(model[`${operation}Schema`].validate(input));
         });
         for (const result of actual) assert.deepEqual(result, expected);
       }
@@ -66,58 +68,60 @@ for (const name of names) {
 
 test("text limits match the columns in the database", function () {
   const columns = {
-    AccountModel: { name: 191, institutionID: 32, websiteLink: 2048 },
-    ExpenseModel: { name: 191 },
-    GoalModel: { name: 191 },
-    InvestmentModel: { name: 191 },
-    HoldingModel: { symbol: 8 },
-    TransactionModel: {
+    Account: { name: 191, institutionID: 32, websiteLink: 2048 },
+    Expense: { name: 191 },
+    Goal: { name: 191 },
+    Investment: { name: 191 },
+    Holding: { symbol: 8 },
+    Transaction: {
       description: 191, account: 50, category: 50, bankID: 128,
     },
-    ImportedTransactionModel: { description: 191, account: 50, bankID: 128 },
-    ReminderModel: { description: 191, account: 50, category: 50, link: 50 },
-    TaskModel: { name: 191, description: 2048 },
-    UserModel: {
+    ImportedTransaction: { description: 191, account: 50, bankID: 128 },
+    Reminder: { description: 191, account: 50, category: 50, link: 50 },
+    Task: { name: 191, description: 2048 },
+    User: {
       username: 20, password: 128, firstName: 20, lastName: 20, email: 50,
     },
   };
   for (const [ name, expected ] of Object.entries(columns)) {
-    const limits = Object.values(functions[name].fields)
-      .filter((field) => field.type === "string" && !field.values)
-      .map((field) => [field.name, field.maxLength]);
+    const limits = Object.entries(functions[name].description.fields)
+      .filter(([ , field ]) => field.type === "text" && !field.values)
+      .map(([ fieldName, field ]) => [fieldName, field.maxLength]);
     assert.deepEqual(Object.fromEntries(limits), expected);
   }
 });
 
 test("a password can be saved, and never comes back", function () {
-  const { UserModel } = functions;
+  const { User } = combined;
   const user = {
     id: 1, username: "sam", firstName: null, lastName: null, email: null,
   };
-  assert.equal(UserModel.create(samples.UserModel).password, "long enough");
-  assert.equal(UserModel.schemaFor("output").test(user), true);
+  const input = User.createSchema.assert(samples.User).value;
+  assert.equal(input.password, "long enough");
+  assert.equal(User.outputSchema.test(user), true);
   assert.equal(
-    UserModel.schemaFor("output").test({ ...user, password: "long enough" }),
+    User.outputSchema.test({ ...user, password: "long enough" }),
     false,
   );
-  assert.deepEqual(
-    UserModel.patch(user, { id: 1, password: "even longer" }),
-    { ...user, password: "even longer" },
-  );
+  
+  const changed = new User(user).patch({ password: "even longer" });
+  assert.equal(changed.password, "even longer");
+  assert.deepEqual(JSON.parse(JSON.stringify(changed)), user);
 });
 
 test("what differs between a transaction and a reminder", function () {
-  const { TransactionModel, ReminderModel } = functions;
+  const { Transaction, Reminder } = functions;
   for (const name of ["account", "amount"]) {
-    assert.deepEqual(TransactionModel.fields[name].labels, ["required"]);
-    assert.deepEqual(ReminderModel.fields[name].labels, ["optional"]);
+    const { optional, ...same } = Reminder.description.fields[name];
+    assert.equal(optional, true);
+    assert.deepEqual(same, Transaction.description.fields[name]);
   }
 });
 
 // The sample with each field changed to each bad value, one at a time.
 function variationsOf(sample, model) {
   const full = { ...sample, id: 1 };
-  return Object.keys(model.fields).flatMap((name) => {
+  return Object.keys(model.description.fields).flatMap((name) => {
     return badValues.map((value) => ({ ...full, [name]: value }));
   }).flatMap((input) => {
     const { id, ...withoutID } = input;
@@ -128,8 +132,4 @@ function variationsOf(sample, model) {
 function outcome({ valid, value, errors = [] }) {
   const paths = new Set(errors.map((error) => error.path.join(".")));
   return { valid, value, paths: Array.from(paths).sort() };
-}
-
-function plain(value) {
-  return JSON.parse(JSON.stringify(value));
 }

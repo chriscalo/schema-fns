@@ -26,13 +26,13 @@
 </template>
 
 <script setup>
-  import { GoalModel } from "./goal-model.class.js";
+  import { Goal } from "./goal.combined.js";
   import { useModelForm } from "./use-model-form.js";
   
   const props = defineProps({ goal: Object, save: Function });
   
   const form = useModelForm({
-    model: GoalModel,
+    model: Goal,
     operation: "update",
     record: props.goal,
     submit: props.save,

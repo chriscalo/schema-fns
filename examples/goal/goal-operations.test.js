@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GoalModel } from "./goal-model.class.js";
+import { Goal } from "./goal.combined.js";
 import { createGoalOperations } from "./goal-operations.js";
 
 test("a goal, from its first save to its last change", async function () {
   const goals = createGoalOperations({
-    GoalModel,
+    Goal,
     database: createDatabase(),
     today: () => "2026-12-26",
   });

@@ -1,268 +1,417 @@
 import {
   Validator, ValidationError, RequiredError, WrongTypeValidationError,
-  schema, key, type, string, number, oneOf,
+  schema, optional, type, string, number, oneOf,
 } from "./schema.js";
 
 
 /**
- * Describes one kind of thing, such as a goal: its fields, what a caller can do
- * with each one, and the rules between them. Every schema for that kind of
- * thing comes from its model.
+ * One kind of thing, such as a goal. A subclass lists its fields and the rules
+ * between them, and everything else comes from those: the schema for each
+ * operation, the inputs in a form, and the table in a database.
+ * 
+ * An instance is one record. It can't be made from a record that's wrong, and
+ * it can't be changed afterward. A change makes another one.
  */
-export function model(...parts) {
-  const [ first ] = parts;
-  if (isPlainObject(first)) return modelFromObject(first);
-  return new ModelDefinition(
-    parts.filter(isKey).map(toEntry),
-    parts.filter((part) => !isKey(part)).map(unnamed),
-  );
-};
-
-function modelFromObject({ fields = {}, rules = {}, ...others }) {
-  const [ unknown ] = Object.keys(others);
-  if (unknown) {
-    throw new TypeError(`A model has fields and rules, not ${unknown}.`);
-  }
-  return new ModelDefinition(Object.entries(fields), Object.entries(rules));
-}
-
-/** The same thing as `model()`, written as a class. */
 export class Model {
-  static get fields() {
-    return definitionOf(this).fields;
+  static fields = {};
+  static rules = {};
+  
+  static get createSchema() {
+    return definitionOf(this).schemaFor("create");
   }
   
-  static get rules() {
-    return definitionOf(this).rules;
+  static get updateSchema() {
+    return definitionOf(this).schemaFor("update");
   }
   
+  static get patchSchema() {
+    return definitionOf(this).schemaFor("patch");
+  }
+  
+  /** For what an operation returns. Leaves no room for a password. */
+  static get outputSchema() {
+    return definitionOf(this).schemaFor("output");
+  }
+  
+  /** The fields and rules as plain data, for a form or a table to read. */
+  static get description() {
+    return definitionOf(this).description;
+  }
+  
+  /** The fields that can be sent in an operation, or that it returns. */
   static fieldsFor(operation) {
     return definitionOf(this).fieldsFor(operation);
   }
   
-  static schemaFor(operation) {
-    return definitionOf(this).schemaFor(operation);
+  constructor(record) {
+    const recordSchema = definitionOf(new.target).schemaFor("record");
+    Object.assign(this, recordSchema.assert(record).value);
+    Object.freeze(this);
   }
   
-  static create(input) {
-    return definitionOf(this).create(input);
+  /** Returns a copy with every editable field replaced. */
+  update(input) {
+    return this.#change("update", input);
   }
   
-  static update(record, input) {
-    return definitionOf(this).update(record, input);
+  /** Returns a copy with only the given fields changed. */
+  patch(changes) {
+    return this.#change("patch", changes);
   }
   
-  static patch(record, changes) {
-    return definitionOf(this).patch(record, changes);
+  /** Whether two records are about the same thing. */
+  isSameEntity(other) {
+    const { identifier } = definitionOf(this.constructor);
+    return this[identifier] === other?.[identifier];
   }
   
-  static isSameEntity(record, other) {
-    return definitionOf(this).isSameEntity(record, other);
+  /** Whether two records have the same value in every field. */
+  isSameRecord(other) {
+    const { fields } = this.constructor.description;
+    return Object.keys(fields).every((name) => {
+      return isSameValue(this[name], other?.[name]);
+    });
   }
   
-  static isSameRecord(record, other) {
-    return definitionOf(this).isSameRecord(record, other);
+  /** Leaves out what never comes back, such as a password. */
+  toJSON() {
+    const names = this.constructor.fieldsFor("output");
+    return Object.fromEntries(names.map((name) => [name, this[name]]));
+  }
+  
+  #change(operation, input) {
+    const { identifier, schemaFor } = definitionOf(this.constructor);
+    const changes = schemaFor(operation).assert({
+      [identifier]: this[identifier],
+      ...input,
+    }).value;
+    if (!this.isSameEntity(changes)) {
+      throw new TypeError(
+        `The input to ${operation}() is for a different record.`,
+      );
+    }
+    return new this.constructor({ ...this, ...changes });
   }
 };
 
-
-// Labels, from Google's AIP-203. Each says what a caller can do with a field.
-// Every field is one of these: identifier(), required(), optional(), or
-// outputOnly(). In a model written as functions, the name comes first, as in
-// `outputOnly("createdOn", string.isoDate())`.
-
-/** The server chooses it, and it never changes. A whole number by default. */
-export function identifier(...checks) {
-  const [ first, ...rest ] = checks;
-  if (typeof first === "string") return key(first, identifier(...rest));
+/**
+ * Makes a model without writing a class. Takes an object with `fields` and
+ * `rules`, or a list made with field() and rule().
+ */
+export function model(...parts) {
+  const { fields, rules, ...others } = isPlainObject(parts[0]) ?
+    { fields: {}, rules: {}, ...parts[0] } :
+    collect(parts);
+  const [ unknown ] = Object.keys(others);
+  if (unknown) {
+    throw new TypeError(`A model has fields and rules, not ${unknown}.`);
+  }
   
-  const hasChecks = checks.length > 0;
-  const defaultChecks = [
-    number.integer(),
-    number.positive(),
-    number.max(Number.MAX_SAFE_INTEGER),
-  ];
-  return labeled("identifier", hasChecks ? checks : defaultChecks);
+  return class extends Model {
+    static fields = fields;
+    static rules = rules;
+  };
 };
 
-/** The caller sees it, but can't set it. */
-export function outputOnly(...checks) {
-  const [ first, ...rest ] = checks;
-  if (typeof first === "string") return key(first, outputOnly(...rest));
-  return labeled("outputOnly", checks);
+export function field(name, ...checks) {
+  return new Part("fields", name, schema(...checks));
 };
 
-/** Added to a field that can be set in a create, and never changed later. */
-export function immutable() {
-  return labeled("immutable", []);
+export function rule(name, check) {
+  return new Part("rules", name, check);
 };
 
-/** Added to a field that can be sent and never comes back, like a password. */
-export function inputOnly() {
-  return labeled("inputOnly", []);
-};
+class Part {
+  constructor(group, name, value) {
+    Object.assign(this, { group, name, value });
+  }
+}
 
-/** Added to an optional field that gets this value when it's left out. */
-export function defaultsTo(defaultValue) {
-  return labeled("defaultsTo", [], { defaultValue });
-};
-
-function labeled(label, checks, details = {}) {
-  const LabeledSchema = schema(...checks);
-  return LabeledSchema.withFacts({ label, ...details }, ...LabeledSchema.facts);
+function collect(parts) {
+  const model = { fields: {}, rules: {} };
+  for (const part of parts) {
+    if (!(part instanceof Part)) {
+      throw new TypeError("A model is made of field() and rule().");
+    }
+    const { group, name, value } = part;
+    if (Object.hasOwn(model[group], name)) {
+      throw new TypeError(`${name} is in the model twice.`);
+    }
+    model[group][name] = value;
+  }
+  return model;
 }
 
 
-// The same fields, as classes. An app can extend one to make its own.
+// The kinds of field. Each takes any number of attributes and checks, as in
+// `text(maxLength(1000), optional())`.
 
-export class Field extends Validator {
-  constructor(options = {}, ...checks) {
-    const {
-      identifier: isIdentifier = false,
-      outputOnly: isOutputOnly = false,
-      optional: isOptional = false,
-      immutable: isImmutable = false,
-      inputOnly: isInputOnly = false,
-      default: defaultValue,
-      ...others
-    } = options;
-    
-    const [ unknown ] = Object.keys(others);
-    if (unknown) throw new TypeError(`A field has no ${unknown} option.`);
-    
-    const hasDefault = defaultValue !== undefined;
-    const labels = [];
-    if (isIdentifier) labels.push({ label: "identifier" });
-    if (isOutputOnly) labels.push({ label: "outputOnly" });
-    if (isOptional || hasDefault) labels.push({ label: "optional" });
-    if (labels.length === 0) labels.push({ label: "required" });
-    if (isImmutable) labels.push({ label: "immutable" });
-    if (isInputOnly) labels.push({ label: "inputOnly" });
-    if (hasDefault) labels.push({ label: "defaultsTo", defaultValue });
-    
-    const FieldSchema = schema(...checks);
-    super(function checkField(value) {
-      const result = FieldSchema.validate(value);
-      if (result.valid) return result.value;
-      throw result.errors;
-    });
-    this.withFacts(...labels, ...FieldSchema.facts);
-  }
+/**
+ * Makes a kind of field out of others:
+ * 
+ *     const title = kind(text(), maxLength(191));
+ */
+export function kind(...checks) {
+  return function makeField(...more) {
+    return schema(...checks, ...more);
+  };
 };
 
-export class IdentifierField extends Field {
+export const text = kind(string());
+export const wholeNumber = kind(number.integer());
+export const decimal = kind(number.finite());
+export const date = kind(string.isoDate());
+export const boolean = kind(type(Boolean));
+export const webAddress = kind(string.url());
+export const emailAddress = kind(string.email());
+
+/** The server chooses it, and it never changes. */
+export const identifier = kind(
+  attribute({ identifier: true }),
+  number.integer(),
+  number.positive(),
+  number.max(Number.MAX_SAFE_INTEGER),
+);
+
+export function choice(values, ...more) {
+  return schema(oneOf(...values), ...more);
+};
+
+
+// Attributes, from Google's AIP-203. Each says what a caller can do with a
+// field. Without one, a field is required.
+
+export { optional };
+
+/** The caller sees it, and can't set it. */
+export function outputOnly() {
+  return attribute({ outputOnly: true });
+};
+
+/** The caller sets it in a create, and can't change it later. */
+export function immutable() {
+  return attribute({ immutable: true });
+};
+
+/** The caller sends it, and never gets it back, like a password. */
+export function inputOnly() {
+  return attribute({ inputOnly: true });
+};
+
+/** The caller can leave it out, and gets this value. */
+export function defaultsTo(value) {
+  return attribute({ default: value });
+};
+
+function attribute(fact) {
+  return schema().withFacts(fact);
+}
+
+
+// Checks, with short names for use in a model
+
+export const { minLength, maxLength } = string;
+export const { min, max, decimalPlaces } = number;
+
+export function moreThan(limit) {
+  return new Validator(function requireMore(value) {
+    if (typeof value !== "number" || !(value > limit)) {
+      throw new ValidationError({
+        message: `Value must be more than ${limit}`,
+        details: { value, limit },
+      });
+    }
+  }).withFacts({ type: Number }, { greaterThan: limit });
+};
+
+
+// The same kinds of field, as classes
+
+/**
+ * A field class lists its options, with a value for each. A subclass gives some
+ * of them other values, and so does whoever makes a field:
+ * 
+ *     class TitleField extends TextField {
+ *       maxLength = 191;
+ *     }
+ *     
+ *     new TitleField({ optional: true });
+ */
+export class Field {
+  identifier = false;
+  optional = false;
+  outputOnly = false;
+  immutable = false;
+  inputOnly = false;
+  default = undefined;
+  
+  #options;
+  
   constructor(options = {}) {
-    super(
-      { identifier: true, ...options },
-      number.integer(),
-      number.positive(),
-      number.max(Number.MAX_SAFE_INTEGER),
-    );
+    this.#options = options;
+  }
+  
+  /** Turns the options into checks. */
+  checks() {
+    return [];
+  }
+  
+  /** For a subclass to throw a ValidationError when a value is wrong. */
+  check(value) {}
+  
+  toSchema() {
+    const unknown = Object.keys(this.#options).find((name) => !(name in this));
+    if (unknown) {
+      throw new TypeError(`${this.constructor.name} has no ${unknown} option.`);
+    }
+    
+    const settings = { ...this, ...this.#options };
+    const attributes = attributeNames
+      .filter((name) => settings[name])
+      .map((name) => attribute({ [name]: true }));
+    if (settings.default !== undefined) {
+      attributes.push(defaultsTo(settings.default));
+    }
+    const hasOwnCheck = this.check !== Field.prototype.check;
+    const ownChecks = hasOwnCheck ?
+      [new Validator((value) => void this.check(value))] :
+      [];
+    return schema(...this.checks(settings), ...ownChecks, ...attributes);
   }
 };
+
+const attributeNames = [
+  "identifier", "optional", "outputOnly", "immutable", "inputOnly",
+];
 
 export class TextField extends Field {
-  constructor({ minLength, maxLength, format, ...options } = {}) {
-    const checks = [string()];
-    if (minLength !== undefined) checks.push(string.minLength(minLength));
-    if (maxLength !== undefined) checks.push(string.maxLength(maxLength));
-    if (format === "url") checks.push(string.url());
-    if (format === "email") checks.push(string.email());
-    super(options, ...checks);
+  minLength = undefined;
+  maxLength = undefined;
+  
+  checks(options) {
+    return [string(), ...limits(options, { minLength, maxLength })];
+  }
+};
+
+export class WebAddressField extends TextField {
+  checks(options) {
+    return [...super.checks(options), string.url()];
+  }
+};
+
+export class EmailAddressField extends TextField {
+  checks(options) {
+    return [...super.checks(options), string.email()];
   }
 };
 
 export class NumberField extends Field {
-  constructor(options = {}) {
-    const {
-      minimum, maximum, decimalPlaces, positive: isPositive = false, ...others
-    } = options;
-    const checks = [number.finite()];
-    if (minimum !== undefined) checks.push(number.min(minimum));
-    if (isPositive) checks.push(number.positive());
-    if (maximum !== undefined) checks.push(number.max(maximum));
-    if (decimalPlaces !== undefined) {
-      checks.push(number.decimalPlaces(decimalPlaces));
-    }
-    super(others, ...checks);
+  min = undefined;
+  max = undefined;
+  moreThan = undefined;
+  decimalPlaces = undefined;
+  
+  checks(options) {
+    return [
+      number.finite(),
+      ...limits(options, { min, max, moreThan, decimalPlaces }),
+    ];
   }
 };
 
+export class IdentifierField extends NumberField {
+  identifier = true;
+  decimalPlaces = 0;
+  moreThan = 0;
+  max = Number.MAX_SAFE_INTEGER;
+};
+
 export class DateField extends Field {
-  constructor(options = {}) {
-    super(options, string.isoDate());
+  checks() {
+    return [string.isoDate()];
   }
 };
 
 export class BooleanField extends Field {
-  constructor(options = {}) {
-    super(options, type(Boolean));
+  checks() {
+    return [type(Boolean)];
   }
 };
 
 export class ChoiceField extends Field {
-  constructor({ choices, ...options }) {
-    super(options, oneOf(...choices));
+  choices = [];
+  
+  checks({ choices }) {
+    return [oneOf(...choices)];
   }
 };
 
+function limits(options, checks) {
+  return Object.entries(checks)
+    .filter(([ name ]) => options[name] !== undefined)
+    .map(([ name, check ]) => check(options[name]));
+}
 
-// Rules between two fields. Each is data, so that a form or a database can
-// apply the same rule. A rule doesn't apply while either field is empty.
 
-/** The second date has to be later than the first. */
-export function datesInOrder(first, second) {
-  return new DatesInOrder(first, second);
-};
-
-/** The second number has to be at least as large as the first. */
-export function increasingOrEqual(first, second) {
-  return new IncreasingOrEqual(first, second);
-};
+// Rules between two fields. A rule doesn't apply while either one is empty.
 
 export class Rule {
-  constructor(options) {
-    Object.assign(this, options);
+  type = undefined;
+  operator = undefined;
+  problem = undefined;
+  
+  constructor(first, second) {
+    this.first = first;
+    this.second = second;
   }
   
   isMetBy(record) {
     const first = record[this.first];
     const second = record[this.second];
     if (isMissing(first) || isMissing(second)) return true;
-    return this.operator === "<" ? first < second : first <= second;
+    return comparisons[this.operator](first, second);
   }
   
   toError() {
     return new RuleError({
       message: `${this.second} ${this.problem} ${this.first}`,
       path: [this.second],
-      rule: this,
     });
   }
 };
 
-export class DatesInOrder extends Rule {
-  constructor(first, second) {
-    super({
-      first,
-      operator: "<",
-      second,
-      type: "date",
-      problem: "must be after",
-    });
+const comparisons = {
+  "<": (first, second) => first < second,
+  "<=": (first, second) => first <= second,
+};
+
+/** The second date has to be later than the first. */
+export class DateOrderRule extends Rule {
+  type = "date";
+  operator = "<";
+  problem = "must be after";
+};
+
+/** Compares two numbers: new ComparisonRule("low", "<=", "high"). */
+export class ComparisonRule extends Rule {
+  type = "number";
+  
+  constructor(first, operator, second) {
+    super(first, second);
+    if (!Object.hasOwn(comparisons, operator)) {
+      throw new TypeError(`A comparison is < or <=, not ${operator}.`);
+    }
+    this.operator = operator;
+    this.problem = operator === "<" ? "must be more than" : "must be at least";
   }
 };
 
-export class IncreasingOrEqual extends Rule {
-  constructor(first, second) {
-    super({
-      first,
-      operator: "<=",
-      second,
-      type: "number",
-      problem: "must be at least",
-    });
-  }
+export function dateOrderRule(first, second) {
+  return new DateOrderRule(first, second);
+};
+
+export function comparisonRule(first, operator, second) {
+  return new ComparisonRule(first, operator, second);
 };
 
 
@@ -275,145 +424,73 @@ export class RuleError extends ValidationError {
 };
 
 
-const operations = ["create", "update", "patch", "output"];
-const kinds = ["identifier", "required", "optional", "outputOnly"];
+// What a model's fields and rules turn into, worked out once for each model
 
-class ModelDefinition {
-  #schemas = new Map();
+const definitions = new WeakMap();
+
+function definitionOf(ModelClass) {
+  if (!definitions.has(ModelClass)) {
+    definitions.set(ModelClass, new Definition(ModelClass));
+  }
+  return definitions.get(ModelClass);
+}
+
+class Definition {
+  #schemas = {};
   
-  constructor(fieldEntries, ruleEntries) {
-    rejectRepeats(fieldEntries.map(([ name ]) => name));
+  constructor(ModelClass) {
+    const checks = Object.entries(ModelClass.fields).map(([ name, given ]) => {
+      const check = given instanceof Field ? given.toSchema() : given;
+      if (!(check instanceof Validator)) {
+        throw new TypeError(`${name}: a field has to be a kind of field.`);
+      }
+      if (name in ModelClass.prototype) {
+        throw new TypeError(`${name}: every model already has that name.`);
+      }
+      return [name, check];
+    });
+    this.checks = Object.fromEntries(checks);
     
-    this.fields = Object.freeze(Object.fromEntries(
-      fieldEntries.map(([ name, check ]) => {
-        return [name, new ModelField(name, check)];
-      }),
-    ));
-    this.rules = Object.freeze(ruleEntries.map(([ name, rule ]) => {
-      return resolveRule(name, rule, this.fields);
+    const fields = Object.fromEntries(checks.map(([ name, check ]) => {
+      return [name, Object.freeze(describeField(name, check))];
     }));
+    const rules = Object.entries(ModelClass.rules).map(([ name, given ]) => {
+      return [name, Object.freeze(describeRule(name, given, fields))];
+    });
+    this.rules = Object.values(ModelClass.rules);
+    this.description = Object.freeze({
+      fields: Object.freeze(fields),
+      rules: Object.freeze(Object.fromEntries(rules)),
+    });
     
-    const identifiers = Object.values(this.fields).filter(isIdentifier);
+    const identifiers = Object.keys(fields)
+      .filter((name) => fields[name].identifier);
     if (identifiers.length !== 1) {
       throw new TypeError(
-        `A model needs one identifier(), and this has ${identifiers.length}.`,
+        `A model needs one identifier, and this has ${identifiers.length}.`,
       );
     }
-    this.identifier = identifiers[0].name;
+    this.identifier = identifiers[0];
+    this.schemaFor = this.schemaFor.bind(this);
   }
   
-  /** The fields that can be sent in an operation, or that it returns. */
   fieldsFor(operation) {
-    requireOperation(operation);
-    return Object.values(this.fields).filter(function isAllowed(field) {
-      return !field.reasonNotAllowedIn(operation);
+    const { fields } = this.description;
+    return Object.keys(fields).filter(function isAllowed(name) {
+      return !reasonNotAllowed(fields[name], operation);
     });
   }
   
-  /** The schema for an operation's input, or for the "output" of them all. */
   schemaFor(operation) {
-    requireOperation(operation);
-    if (!this.#schemas.has(operation)) {
-      this.#schemas.set(operation, new Validator((input) => {
-        return checkInput(this, operation, input);
-      }));
-    }
-    return this.#schemas.get(operation);
-  }
-  
-  /** Checks the input for a new record, and fills in what was left out. */
-  create(input) {
-    return this.schemaFor("create").assert(input).value;
-  }
-  
-  /** Returns a copy of the record with every editable field replaced. */
-  update(record, input) {
-    return this.#change("update", record, input);
-  }
-  
-  /** Returns a copy of the record with only the given fields changed. */
-  patch(record, changes) {
-    return this.#change("patch", record, changes);
-  }
-  
-  /** Whether two records are about the same thing. */
-  isSameEntity(record, other) {
-    const id = record?.[this.identifier];
-    return !isMissing(id) && id === other?.[this.identifier];
-  }
-  
-  /** Whether every field of two records is the same. */
-  isSameRecord(record, other) {
-    return Object.keys(this.fields).every(function isSame(name) {
-      return isSameValue(record?.[name], other?.[name]);
+    this.#schemas[operation] ??= new Validator((input) => {
+      return checkInput(this, operation, input);
     });
-  }
-  
-  #change(operation, record, input) {
-    const changes = this.schemaFor(operation).assert(input).value;
-    if (!this.isSameEntity(record, changes)) {
-      throw new TypeError(
-        `The input to ${operation}() is for a different record.`,
-      );
-    }
-    
-    // What never comes back can still be on its way to being saved.
-    const unseen = {};
-    for (const { name } of Object.values(this.fields).filter(isInputOnly)) {
-      if (Object.hasOwn(changes, name)) unseen[name] = changes[name];
-      delete changes[name];
-    }
-    const changed = this.schemaFor("output").assert({ ...record, ...changes });
-    return { ...changed.value, ...unseen };
+    return this.#schemas[operation];
   }
 }
 
 
-class ModelField {
-  #check;
-  
-  constructor(name, check) {
-    if (!(check instanceof Validator)) {
-      throw new TypeError(`${name}: a field has to be made of checks.`);
-    }
-    
-    const labels = check.facts.filter((fact) => "label" in fact);
-    this.#check = check;
-    this.name = name;
-    this.labels = labels.map(({ label }) => label);
-    Object.assign(this, summarize(name, check.facts));
-    requireClearLabels(this);
-    
-    const byDefault = labels.find(({ label }) => label === "defaultsTo");
-    if (byDefault) {
-      check.assert(byDefault.defaultValue);
-      this.defaultValue = byDefault.defaultValue;
-    }
-    Object.freeze(this);
-  }
-  
-  is(label) {
-    return this.labels.includes(label);
-  }
-  
-  validate(value) {
-    return this.#check.validate(value);
-  }
-  
-  reasonNotAllowedIn(operation) {
-    if (operation === "output") {
-      return this.is("inputOnly") ? "never comes back" : null;
-    }
-    if (this.is("outputOnly")) return "is set by the server";
-    if (operation === "create") {
-      return this.is("identifier") ? "is set by the server" : null;
-    }
-    return this.is("immutable") ? "can't be changed" : null;
-  }
-}
-
-
-function checkInput({ fields, rules }, operation, input) {
+function checkInput({ checks, rules, description }, operation, input) {
   if (!isPlainObject(input)) {
     throw new WrongTypeValidationError({
       message: "Value must be an object",
@@ -421,24 +498,29 @@ function checkInput({ fields, rules }, operation, input) {
     });
   }
   
+  const { fields } = description;
   const errors = unexpectedFields(fields, operation, input);
   const record = {};
   
-  for (const field of Object.values(fields)) {
-    if (field.reasonNotAllowedIn(operation)) continue;
-    const value = Object.hasOwn(input, field.name) ?
-      input[field.name] :
-      undefined;
-    const result = checkField(field, operation, value);
+  for (const [ name, field ] of Object.entries(fields)) {
+    if (reasonNotAllowed(field, operation)) continue;
+    const value = Object.hasOwn(input, name) ? input[name] : undefined;
+    const result = isMissing(value) ?
+      checkMissing(name, field, operation, value) :
+      checkValue(name, checks[name], value);
     if (result.errors) {
       errors.push(...result.errors);
     } else if (result.value !== undefined) {
-      record[field.name] = result.value;
+      record[name] = result.value;
     }
   }
   
-  if (errors.length === 0 && operation === "patch") {
-    requireChange(record);
+  const isEmptyPatch =
+    operation === "patch" && Object.keys(record).length === 1;
+  if (isEmptyPatch && errors.length === 0) {
+    errors.push(
+      new ValidationError("A patch has to change at least one field"),
+    );
   }
   
   // A field with an error isn't in the record, so its rules don't apply yet.
@@ -453,7 +535,7 @@ function checkInput({ fields, rules }, operation, input) {
 function unexpectedFields(fields, operation, input) {
   return Object.keys(input).flatMap(function toErrors(name) {
     const reason = Object.hasOwn(fields, name) ?
-      fields[name].reasonNotAllowedIn(operation) :
+      reasonNotAllowed(fields[name], operation) :
       "isn't a field";
     if (!reason) return [];
     return new UnexpectedFieldError({
@@ -463,47 +545,49 @@ function unexpectedFields(fields, operation, input) {
   });
 }
 
-function checkField(field, operation, value) {
-  if (isMissing(value)) return checkMissing(field, operation, value);
-  
-  const result = field.validate(value);
+function reasonNotAllowed(field, operation) {
+  if (operation === "record") return null;
+  if (operation === "output") {
+    return field.inputOnly ? "never comes back" : null;
+  }
+  if (field.outputOnly) return "is set by the server";
+  if (operation === "create") {
+    return field.identifier ? "is set by the server" : null;
+  }
+  return field.immutable ? "can't be changed" : null;
+}
+
+function checkValue(name, check, value) {
+  const result = check.validate(value);
   if (result.valid) return { value: result.value };
   for (const error of result.errors) {
-    error.path = [field.name, ...error.path];
+    error.path = [name, ...error.path];
   }
   return { errors: result.errors };
 }
 
 // `undefined` as the result means the field stays out of the record.
-function checkMissing(field, operation, value) {
+function checkMissing(name, field, operation, value) {
   const isLeftOutOfPatch =
-    operation === "patch" && value === undefined && !field.is("identifier");
-  if (isLeftOutOfPatch) return { value: undefined };
-  if (field.is("defaultsTo") && operation !== "output") {
-    return { value: field.defaultValue };
-  }
-  if (field.is("optional") && !field.is("defaultsTo")) return { value: null };
+    operation === "patch" && value === undefined && !field.identifier;
+  const isUnseen = operation === "record" && field.inputOnly;
+  if (isLeftOutOfPatch || isUnseen) return { value: undefined };
+  
+  const isInput = operation !== "output" && operation !== "record";
+  if (field.default !== undefined && isInput) return { value: field.default };
+  if (field.default === undefined && field.optional) return { value: null };
   
   return {
     errors: [
-      new RequiredError({
-        message: `${field.name} is required`,
-        path: [field.name],
-      }),
+      new RequiredError({ message: `${name} is required`, path: [name] }),
     ],
   };
 }
 
-function requireChange(record) {
-  const hasOnlyID = Object.keys(record).length === 1;
-  if (hasOnlyID) {
-    throw new ValidationError("A patch has to change at least one field");
-  }
-}
 
+// Turns what a field's checks say about it into one plain description. When
+// several checks set the same limit, the strictest one wins.
 
-// Several checks can say something about the same thing, such as two maximums.
-// The strictest one wins.
 const strictest = {
   minLength: Math.max,
   minimum: Math.max,
@@ -513,174 +597,87 @@ const strictest = {
   decimalPlaces: Math.min,
 };
 
-function summarize(name, facts) {
-  const summary = {};
-  const types = new Set(facts.flatMap(typesIn));
-  if (types.size > 1) {
-    const list = Array.from(types).join(" and ");
-    throw new TypeError(`${name}: a value can't be both ${list}.`);
-  }
-  if (types.size === 1) [ summary.type ] = types;
+function describeField(name, check) {
+  const description = { type: typeOf(name, check.facts) };
   
-  for (const fact of facts) {
+  for (const fact of check.facts) {
     for (const [ key, value ] of Object.entries(fact)) {
-      if (key === "values") {
-        summary.values = (summary.values ?? value).filter((option) => {
-          return value.includes(option);
-        });
+      if (key in strictest) {
+        description[key] = strictest[key](description[key] ?? value, value);
+      } else if (key === "values") {
+        description.values = (description.values ?? value)
+          .filter((option) => value.includes(option));
+      } else if (key === "label") {
+        if (value === "optional") description.optional = true;
       } else if (key === "format") {
-        if (value === "date") summary.type = "date";
-        else summary.format = value;
-      } else if (key === "custom") {
-        summary.custom = true;
-      } else if (key in strictest) {
-        summary[key] = strictest[key](summary[key] ?? value, value);
+        if (value !== "date") description.format = value;
+      } else if (key !== "type") {
+        description[key] = value;
       }
     }
   }
-  return summary;
+  
+  requireSensible(name, description);
+  if (description.default !== undefined) check.assert(description.default);
+  return description;
 }
 
-function typesIn({ type, values }) {
-  if (values) return values.map((value) => typeof value);
-  if (type === undefined) return [];
-  return [typeof type === "function" ? type.name.toLowerCase() : type];
-}
-
-function requireClearLabels(field) {
-  const fieldKinds = kinds.filter((label) => field.is(label));
-  if (fieldKinds.length === 0) {
-    throw new TypeError(oneLine`
-      ${field.name}: say if it's an identifier(), required(), optional(), or
-      outputOnly().
-    `);
-  }
-  const canBeEmptyOutput = field.is("outputOnly") && field.is("optional");
-  const isTwoKinds = fieldKinds.length === 2 && !canBeEmptyOutput;
-  if (isTwoKinds || fieldKinds.length > 2) {
-    const list = fieldKinds.map((kind) => `${kind}()`).join(" and ");
-    throw new TypeError(`${field.name}: a field can't be both ${list}.`);
+function typeOf(name, facts) {
+  const types = new Set(facts.flatMap(function typesIn({ type, values }) {
+    if (values) return values.map((value) => typeof value);
+    if (type === undefined) return [];
+    return [typeof type === "function" ? type.name.toLowerCase() : type];
+  }));
+  if (types.size !== 1) {
+    const list = Array.from(types).join(" and ");
+    throw new TypeError(
+      types.size === 0 ?
+        `${name}: a field needs a kind, such as text().` :
+        `${name}: a value can't be both ${list}.`,
+    );
   }
   
-  const isSetByCaller = !field.is("identifier") && !field.is("outputOnly");
-  if (field.is("immutable") && !isSetByCaller) {
+  const [ type ] = types;
+  if (facts.some(({ format }) => format === "date")) return "date";
+  return type === "string" ? "text" : type;
+}
+
+function requireSensible(name, field) {
+  const isSetByCaller = !field.identifier && !field.outputOnly;
+  const isWrong = {
+    immutable: field.immutable && !isSetByCaller,
+    inputOnly: field.inputOnly && !isSetByCaller,
+    default: field.default !== undefined && !isSetByCaller,
+  };
+  const attribute = Object.keys(isWrong).find((key) => isWrong[key]);
+  if (attribute) {
     throw new TypeError(
-      `${field.name}: immutable() is only for a field that the caller sets.`,
-    );
-  }
-  if (field.is("inputOnly") && !isSetByCaller) {
-    throw new TypeError(
-      `${field.name}: inputOnly() is only for a field that the caller sets.`,
-    );
-  }
-  if (field.is("defaultsTo") && !field.is("optional")) {
-    throw new TypeError(
-      `${field.name}: defaultsTo() is only for an optional() field.`,
+      `${name}: ${attribute} is only for a field that the caller sets.`,
     );
   }
 }
 
-function oneLine(strings, ...values) {
-  return String.raw({ raw: strings }, ...values).replace(/\s+/g, " ").trim();
-}
-
-
-function resolveRule(name, rule, fields) {
+function describeRule(name, rule, fields) {
   if (!(rule instanceof Rule)) {
-    throw new TypeError("A model is made of fields and rules between them.");
+    throw new TypeError(`${name}: a rule has to be a kind of rule.`);
   }
   for (const fieldName of [rule.first, rule.second]) {
     if (!Object.hasOwn(fields, fieldName)) {
-      throw new TypeError(`A rule names ${fieldName}, which isn't a field.`);
+      throw new TypeError(`${name}: ${fieldName} isn't a field.`);
     }
     const { type } = fields[fieldName];
     if (type !== rule.type) {
       throw new TypeError(
-        `A rule compares a ${rule.type}, but ${fieldName} is a ${type}.`,
+        `${name}: compares a ${rule.type}, but ${fieldName} is a ${type}.`,
       );
     }
   }
-  const defaultName = `${rule.first}-${rule.second}`;
-  return Object.freeze(new Rule({ ...rule, name: name ?? defaultName }));
+  const { first, operator, second } = rule;
+  return { first, operator, second };
 }
 
 
-const definitions = new WeakMap();
-
-function definitionOf(ModelClass) {
-  if (!definitions.has(ModelClass)) {
-    definitions.set(ModelClass, defineFrom(new ModelClass()));
-  }
-  return definitions.get(ModelClass);
-}
-
-function defineFrom(instance) {
-  const entries = Object.entries(instance);
-  const ruleEntries = entries.filter(([ , part ]) => part instanceof Rule);
-  const fieldEntries = entries.filter(([ , part ]) => !(part instanceof Rule));
-  return new ModelDefinition(
-    fieldEntries,
-    ruleEntries.map(([ name, rule ]) => [name, withNames(rule, fieldEntries)]),
-  );
-}
-
-// A rule in a class points at the fields themselves, as in `this.startDate`.
-function withNames(rule, fieldEntries) {
-  return new Rule({
-    ...rule,
-    first: nameOf(rule.first, fieldEntries),
-    second: nameOf(rule.second, fieldEntries),
-  });
-}
-
-function nameOf(check, fieldEntries) {
-  const matches = fieldEntries.filter(([ , part ]) => part === check);
-  if (matches.length !== 1) {
-    throw new TypeError(
-      matches.length === 0 ?
-        "A rule uses a field that isn't in the class or comes after the rule." :
-        "A rule uses a check that two fields share, so it's not clear which.",
-    );
-  }
-  return matches[0][0];
-}
-
-
-function rejectRepeats(names) {
-  const repeated = names.find((name, index) => names.indexOf(name) !== index);
-  if (repeated) throw new TypeError(`${repeated} is in the model twice.`);
-}
-
-function requireOperation(operation) {
-  if (!operations.includes(operation)) {
-    throw new TypeError(
-      `"${operation}" isn't one of: ${operations.join(", ")}`,
-    );
-  }
-}
-
-function isIdentifier(field) {
-  return field.is("identifier");
-}
-
-function isInputOnly(field) {
-  return field.is("inputOnly");
-}
-
-function isKey(part) {
-  return part instanceof Validator && "key" in (part.facts[0] ?? {});
-}
-
-function toEntry(part) {
-  const [{ key, check }] = part.facts;
-  return [key, check];
-}
-
-function unnamed(rule) {
-  return [undefined, rule];
-}
-
-// The same values that `optional()` lets through.
+// The same values that optional() lets through
 function isMissing(value) {
   return value === undefined || value === null || value === "";
 }
@@ -690,8 +687,7 @@ function isPlainObject(value) {
     typeof value === "object" &&
     value !== null &&
     !Array.isArray(value) &&
-    !(value instanceof Validator) &&
-    !(value instanceof Rule)
+    !(value instanceof Part)
   );
 }
 

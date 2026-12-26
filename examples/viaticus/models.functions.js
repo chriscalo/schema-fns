@@ -1,116 +1,117 @@
 // Every Viaticus model, written as functions.
 
 import {
-  required, optional, type, string, number, oneOf,
-} from "#/schema.js";
-import {
-  model, identifier, immutable, outputOnly, inputOnly, defaultsTo,
-  datesInOrder, increasingOrEqual,
+  model, field, rule, identifier, text, date, boolean, choice, webAddress,
+  emailAddress, optional, outputOnly, immutable, inputOnly, defaultsTo,
+  minLength, maxLength, min, max, moreThan, dateOrderRule, comparisonRule,
 } from "#/model.js";
 import {
-  id, title, date, money, quantity, wholeNumber, webAddress, accountName,
-  categoryName, transactionType, transactionAmount,
+  title, accountName, categoryName, transactionType, count, reference, money,
+  transactionAmount, quantity,
 } from "./kinds.js";
 
-export const AccountModel = model(
-  identifier("id"),
-  outputOnly("userID", id()),
-  required("name", title()),
-  outputOnly("include", type(Boolean)),
-  required("type", oneOf("ASSET", "LIABILITY")),
-  optional("institutionID", string.maxLength(32)),
-  optional("websiteLink", webAddress(), string.maxLength(2048)),
+export const Account = model(
+  field("id", identifier()),
+  field("userID", reference(), outputOnly()),
+  field("name", title()),
+  field("include", boolean(), outputOnly()),
+  field("type", choice(["ASSET", "LIABILITY"])),
+  field("institutionID", text(), maxLength(32), optional()),
+  field("websiteLink", webAddress(), maxLength(2048), optional()),
 );
 
-export const ExpenseModel = model(
-  identifier("id"),
-  outputOnly("userID", id()),
-  required("name", title()),
-  outputOnly("include", type(Boolean)),
-  required("movingAverageDays", wholeNumber(), number.min(1)),
+export const Expense = model(
+  field("id", identifier()),
+  field("userID", reference(), outputOnly()),
+  field("name", title()),
+  field("include", boolean(), outputOnly()),
+  field("movingAverageDays", count(), min(1)),
 );
 
-export const GoalModel = model(
-  identifier("id"),
-  outputOnly("userID", id()),
-  required("name", title()),
-  outputOnly("include", type(Boolean)),
-  required("startDate", date()),
-  optional("startAmount", defaultsTo(0), money(), number.min(0)),
-  required("targetDate", date()),
-  required("targetAmount", money(), number.positive()),
-  outputOnly("dailyAmount", money()),
+export const Goal = model(
+  field("id", identifier()),
+  field("userID", reference(), outputOnly()),
+  field("name", title()),
+  field("include", boolean(), outputOnly()),
+  field("startDate", date()),
+  field("startAmount", money(), min(0), defaultsTo(0)),
+  field("targetDate", date()),
+  field("targetAmount", money(), moreThan(0)),
+  field("dailyAmount", money(), outputOnly()),
   
-  datesInOrder("startDate", "targetDate"),
-  increasingOrEqual("startAmount", "targetAmount"),
+  rule("endsAfterItStarts", dateOrderRule("startDate", "targetDate")),
+  rule(
+    "targetCoversStart",
+    comparisonRule("startAmount", "<=", "targetAmount"),
+  ),
 );
 
-export const InvestmentModel = model(
-  identifier("id"),
-  outputOnly("userID", id()),
-  required("name", title()),
-  outputOnly("include", type(Boolean)),
-  optional("cashBalance", defaultsTo(0), money()),
+export const Investment = model(
+  field("id", identifier()),
+  field("userID", reference(), outputOnly()),
+  field("name", title()),
+  field("include", boolean(), outputOnly()),
+  field("cashBalance", money(), defaultsTo(0)),
 );
 
-export const HoldingModel = model(
-  identifier("id"),
-  required("investmentID", immutable(), id()),
-  required("symbol", string.maxLength(8)),
-  outputOnly("acquisitionDate", optional(), date()),
-  required("acquisitionPrice", money()),
-  required("quantity", quantity()),
+export const Holding = model(
+  field("id", identifier()),
+  field("investmentID", reference(), immutable()),
+  field("symbol", text(), maxLength(8)),
+  field("acquisitionDate", date(), outputOnly(), optional()),
+  field("acquisitionPrice", money()),
+  field("quantity", quantity()),
 );
 
-export const TransactionModel = model(
-  identifier("id"),
-  outputOnly("userID", id()),
-  required("date", date()),
-  required("description", title()),
-  required("account", accountName()),
-  required("amount", transactionAmount()),
-  optional("type", transactionType()),
-  optional("category", categoryName()),
-  outputOnly("bankID", optional(), string.maxLength(128)),
+export const Transaction = model(
+  field("id", identifier()),
+  field("userID", reference(), outputOnly()),
+  field("date", date()),
+  field("description", title()),
+  field("account", accountName()),
+  field("amount", transactionAmount()),
+  field("type", transactionType(), optional()),
+  field("category", categoryName(), optional()),
+  field("bankID", text(), maxLength(128), outputOnly(), optional()),
 );
 
-export const ImportedTransactionModel = model(
-  identifier("id"),
-  outputOnly("userID", id()),
-  required("date", date()),
-  required("description", title()),
-  required("account", accountName()),
-  required("amount", transactionAmount()),
-  required("bankID", string.maxLength(128)),
+export const ImportedTransaction = model(
+  field("id", identifier()),
+  field("userID", reference(), outputOnly()),
+  field("date", date()),
+  field("description", title()),
+  field("account", accountName()),
+  field("amount", transactionAmount()),
+  field("bankID", text(), maxLength(128)),
 );
 
-export const ReminderModel = model(
-  identifier("id"),
-  outputOnly("userID", id()),
-  required("description", title()),
-  optional("account", accountName()),
-  optional("amount", transactionAmount()),
-  optional("type", transactionType()),
-  optional("category", categoryName()),
-  required("startDate", date()),
-  required("monthsBetween", wholeNumber(), number.min(0), number.max(24)),
-  optional("link", webAddress(), string.maxLength(50)),
+export const Reminder = model(
+  field("id", identifier()),
+  field("userID", reference(), outputOnly()),
+  field("description", title()),
+  field("account", accountName(), optional()),
+  field("amount", transactionAmount(), optional()),
+  field("type", transactionType(), optional()),
+  field("category", categoryName(), optional()),
+  field("startDate", date()),
+  field("monthsBetween", count(), max(24)),
+  field("link", webAddress(), maxLength(50), optional()),
 );
 
-export const TaskModel = model(
-  identifier("id"),
-  outputOnly("userID", id()),
-  outputOnly("name", title()),
-  outputOnly("description", string.maxLength(2048)),
-  outputOnly("dueDate", optional(), date()),
-  optional("complete", defaultsTo(false), type(Boolean)),
+export const Task = model(
+  field("id", identifier()),
+  field("userID", reference(), outputOnly()),
+  field("name", title(), outputOnly()),
+  field("description", text(), maxLength(2048), outputOnly()),
+  field("dueDate", date(), outputOnly(), optional()),
+  field("complete", boolean(), defaultsTo(false)),
 );
 
-export const UserModel = model(
-  identifier("id"),
-  required("username", string.minLength(3), string.maxLength(20)),
-  required("password", inputOnly(), string.minLength(8), string.maxLength(128)),
-  optional("firstName", string.maxLength(20)),
-  optional("lastName", string.maxLength(20)),
-  optional("email", string.email(), string.maxLength(50)),
+export const User = model(
+  field("id", identifier()),
+  field("username", text(), minLength(3), maxLength(20)),
+  field("password", text(), minLength(8), maxLength(128), inputOnly()),
+  field("firstName", text(), maxLength(20), optional()),
+  field("lastName", text(), maxLength(20), optional()),
+  field("email", emailAddress(), maxLength(50), optional()),
 );

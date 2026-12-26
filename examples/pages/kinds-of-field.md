@@ -1,116 +1,107 @@
-# The kinds of field that models share
+# The kinds of field that Viaticus models share
+
+## As functions
 
 Copied from [`examples/viaticus/kinds.js`](/examples/viaticus/kinds.js).
 
-## The largest values
-
 ```javascript
+// The kinds of field that Viaticus has, made from the ones in model.js.
+
+// JavaScript can't hold every cent in an amount much larger than this.
+export const LARGEST_AMOUNT = 9_999_999_999_999.99;
+
 // What the columns in the database can hold
-const LARGEST_WHOLE_NUMBER = 2_147_483_647;
-const LARGEST_AMOUNT = 99_999_999_999_999.99;
-const LARGEST_TRANSACTION = 9_999_999.99;
-const LARGEST_QUANTITY = 9_999_999_999_999.999;
-```
+export const LARGEST_WHOLE_NUMBER = 2_147_483_647;
+export const LARGEST_TRANSACTION = 9_999_999.99;
+export const LARGEST_QUANTITY = 9_999_999_999_999.999;
 
-## `wholeNumber()`
+export const title = kind(text(), maxLength(191));
+export const accountName = kind(text(), maxLength(50));
+export const categoryName = kind(text(), maxLength(50));
+export const transactionType = kind(choice(["-", "+", "0"]));
 
-```javascript
-export function wholeNumber() {
-  return schema(number.integer(), number.max(LARGEST_WHOLE_NUMBER));
-};
-```
+/** A whole number of things, such as days. */
+export const count = kind(wholeNumber(), min(0), max(LARGEST_WHOLE_NUMBER));
 
-## `id()`
+/** The ID of some other record. */
+export const reference = kind(count(), min(1));
 
-```javascript
-export function id() {
-  return schema(wholeNumber(), number.positive());
-};
-```
-
-## `title()`
-
-```javascript
-export function title() {
-  return string.maxLength(191);
-};
-```
-
-## `accountName()`
-
-```javascript
-export function accountName() {
-  return string.maxLength(50);
-};
-```
-
-## `categoryName()`
-
-```javascript
-export function categoryName() {
-  return string.maxLength(50);
-};
-```
-
-## `transactionType()`
-
-```javascript
-export function transactionType() {
-  return oneOf("-", "+", "0");
-};
-```
-
-## `money()`
-
-```javascript
 /** An amount of money, positive or negative. */
-export function money() {
-  return schema(
-    number.decimalPlaces(2),
-    number.min(-LARGEST_AMOUNT),
-    number.max(LARGEST_AMOUNT),
-  );
-};
-```
+export const money = kind(
+  decimal(),
+  decimalPlaces(2),
+  min(-LARGEST_AMOUNT),
+  max(LARGEST_AMOUNT),
+);
 
-## `transactionAmount()`
-
-```javascript
 /** The transactions tables hold smaller amounts than the others. */
-export function transactionAmount() {
-  return schema(
-    money(),
-    number.min(-LARGEST_TRANSACTION),
-    number.max(LARGEST_TRANSACTION),
-  );
-};
-```
+export const transactionAmount = kind(
+  money(),
+  min(-LARGEST_TRANSACTION),
+  max(LARGEST_TRANSACTION),
+);
 
-## `quantity()`
-
-```javascript
 /** How many shares, which can be a fraction. */
-export function quantity() {
-  return schema(
-    number.positive(),
-    number.decimalPlaces(3),
-    number.max(LARGEST_QUANTITY),
-  );
-};
+export const quantity = kind(
+  decimal(),
+  decimalPlaces(3),
+  moreThan(0),
+  max(LARGEST_QUANTITY),
+);
 ```
 
-## `date()`
+## As classes
+
+Copied from [`examples/viaticus/field-classes.js`](/examples/viaticus/field-classes.js).
 
 ```javascript
-export function date() {
-  return string.isoDate();
+// The kinds of field that Viaticus has, as classes.
+
+export class TitleField extends TextField {
+  maxLength = 191;
 };
-```
 
-## `webAddress()`
+export class AccountNameField extends TextField {
+  maxLength = 50;
+};
 
-```javascript
-export function webAddress() {
-  return string.url();
+export class CategoryNameField extends TextField {
+  maxLength = 50;
+};
+
+export class TransactionTypeField extends ChoiceField {
+  choices = ["-", "+", "0"];
+};
+
+/** A whole number of things, such as days. */
+export class CountField extends NumberField {
+  decimalPlaces = 0;
+  min = 0;
+  max = LARGEST_WHOLE_NUMBER;
+};
+
+/** The ID of some other record. */
+export class ReferenceField extends CountField {
+  min = 1;
+};
+
+/** An amount of money, positive or negative. */
+export class MoneyField extends NumberField {
+  decimalPlaces = 2;
+  min = -LARGEST_AMOUNT;
+  max = LARGEST_AMOUNT;
+};
+
+/** The transactions tables hold smaller amounts than the others. */
+export class TransactionAmountField extends MoneyField {
+  min = -LARGEST_TRANSACTION;
+  max = LARGEST_TRANSACTION;
+};
+
+/** How many shares, which can be a fraction. */
+export class QuantityField extends NumberField {
+  decimalPlaces = 3;
+  moreThan = 0;
+  max = LARGEST_QUANTITY;
 };
 ```

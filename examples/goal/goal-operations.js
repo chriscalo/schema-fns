@@ -1,31 +1,31 @@
 import { operation, validateWithSchema } from "./operation.js";
 
 /** Every operation on a goal. The rules are in the model. */
-export function createGoalOperations({ GoalModel, database, today }) {
+export function createGoalOperations({ Goal, database, today }) {
   return {
     create: operation(
-      validateWithSchema(GoalModel.schemaFor("create"), { expose: true }),
+      validateWithSchema(Goal.createSchema, { expose: true }),
       saveNewGoal,
-      validateWithSchema(GoalModel.schemaFor("output")),
+      validateWithSchema(Goal.outputSchema),
     ),
     
     get: operation(
       findGoal,
-      validateWithSchema(GoalModel.schemaFor("output")),
+      validateWithSchema(Goal.outputSchema),
     ),
     
     update: operation(
-      validateWithSchema(GoalModel.schemaFor("update"), { expose: true }),
+      validateWithSchema(Goal.updateSchema, { expose: true }),
       replaceFields,
       saveGoal,
-      validateWithSchema(GoalModel.schemaFor("output")),
+      validateWithSchema(Goal.outputSchema),
     ),
     
     patch: operation(
-      validateWithSchema(GoalModel.schemaFor("patch"), { expose: true }),
+      validateWithSchema(Goal.patchSchema, { expose: true }),
       changeFields,
       saveGoal,
-      validateWithSchema(GoalModel.schemaFor("output")),
+      validateWithSchema(Goal.outputSchema),
     ),
   };
   
@@ -34,19 +34,19 @@ export function createGoalOperations({ GoalModel, database, today }) {
   }
   
   async function findGoal(id) {
-    const goal = await database.find(id);
-    if (!goal) throw new NotFoundError("goal");
-    return goal;
+    const row = await database.find(id);
+    if (!row) throw new NotFoundError("goal");
+    return new Goal(row);
   }
   
   async function replaceFields(input) {
     const goal = await findGoal(input.id);
-    return exposeErrors(() => GoalModel.update(goal, input));
+    return exposeErrors(() => goal.update(input));
   }
   
   async function changeFields(changes) {
     const goal = await findGoal(changes.id);
-    return exposeErrors(() => GoalModel.patch(goal, changes));
+    return exposeErrors(() => goal.patch(changes));
   }
   
   async function saveGoal(goal) {
