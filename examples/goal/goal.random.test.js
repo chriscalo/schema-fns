@@ -15,7 +15,7 @@ const runs = { numRuns: 2000 };
 const LARGEST_AMOUNT = 9_999_999_999_999.99;
 const checks = {
   id: isID,
-  accountID: isReference,
+  accountID: isID,
   name: isText(191),
   startDate: isDate,
   startAmount: isMoney,
@@ -47,8 +47,8 @@ const byHand = {
 };
 
 const good = {
-  id: fc.integer({ min: 1 }),
-  accountID: fc.integer({ min: 1, max: 2_147_483_647 }),
+  id: fc.bigInt({ min: 1n, max: 10n ** 18n - 1n }).map(String),
+  accountID: fc.bigInt({ min: 1n, max: 10n ** 18n - 1n }).map(String),
   name: fc.string({ minLength: 1, maxLength: 191 }),
   startDate: dateBetween("1999-01-01", "2030-01-01"),
   startAmount: cents(0, 100_000),
@@ -59,7 +59,8 @@ const good = {
 };
 const bad = fc.oneof(
   fc.constantFrom(
-    undefined, null, "", true, "5", [], {}, " ", 0, -0, -0.01, 0.001, 1.5,
+    undefined, null, "", true, "5", "05", "0", "-5", "5.0", "1e3", 5,
+    "9".repeat(19), [], {}, " ", 0, -0, -0.01, 0.001, 1.5,
     LARGEST_AMOUNT, 1e14, 2 ** 53, Infinity, NaN, "2028-02-29", "2027-02-29",
     "2027-04-31", "27-01-01", "x".repeat(191), "x".repeat(192),
   ),
@@ -147,11 +148,12 @@ function isEmpty(value) {
 }
 
 function isID(value) {
-  return Number.isSafeInteger(value) && value > 0;
-}
-
-function isReference(value) {
-  return isID(value) && value <= 2_147_483_647;
+  if (typeof value !== "string" || value === "") return false;
+  const characters = Array.from(value);
+  const isDigits = characters.every((character) => {
+    return "0123456789".includes(character);
+  });
+  return isDigits && characters[0] !== "0" && characters.length <= 18;
 }
 
 function isText(length) {

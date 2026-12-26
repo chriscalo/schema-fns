@@ -17,7 +17,7 @@ const samples = {
   },
   Investment: { name: "Retirement" },
   Holding: {
-    investmentID: 4, symbol: "VTI", acquisitionPrice: 210.5, quantity: 1.125,
+    investmentID: "4", symbol: "VTI", acquisitionPrice: 210.5, quantity: 1.125,
   },
   Transaction: {
     description: "Groceries", account: "Checking", amount: -52.1,
@@ -85,7 +85,8 @@ test("text limits match the columns in the database", function () {
   };
   for (const [ name, expected ] of Object.entries(columns)) {
     const limits = Object.entries(functions[name].describe().fields)
-      .filter(([ , field ]) => field.type === "text" && !field.values)
+      .filter(([ , field ]) => field.type === "text")
+      .filter(([ , field ]) => !field.values && !field.digits)
       .map(([ fieldName, field ]) => [fieldName, field.maxLength]);
     assert.deepEqual(Object.fromEntries(limits), expected);
   }
@@ -94,7 +95,7 @@ test("text limits match the columns in the database", function () {
 test("a password can be saved, and never comes back", function () {
   const { User } = combined;
   const user = {
-    id: 1, username: "sam", firstName: null, lastName: null, email: null,
+    id: "1", username: "sam", firstName: null, lastName: null, email: null,
   };
   const input = User.createSchema.assert(samples.User).value;
   assert.equal(input.password, "long enough");
@@ -120,7 +121,7 @@ test("what differs between a transaction and a reminder", function () {
 
 // The sample with each field changed to each bad value, one at a time.
 function variationsOf(sample, model) {
-  const full = { ...sample, id: 1 };
+  const full = { ...sample, id: "1" };
   return Object.keys(model.describe().fields).flatMap((name) => {
     return badValues.map((value) => ({ ...full, [name]: value }));
   }).flatMap((input) => {

@@ -21,7 +21,7 @@ const styles = {
 };
 
 const newGoal = {
-  accountID: 3,
+  accountID: "3",
   name: "Boat",
   startDate: "2027-01-01",
   targetDate: "2027-12-31",
@@ -30,7 +30,7 @@ const newGoal = {
 
 const goal = {
   ...newGoal,
-  id: 7,
+  id: "7",
   startAmount: 0,
   notes: "Used, under 20 feet",
   createdOn: "2026-12-26",
@@ -49,7 +49,7 @@ for (const [ style, Goal ] of Object.entries(styles)) {
     });
     
     await t.test("rejects what a caller can't send in a create", function () {
-      const input = { ...newGoal, id: 7, createdOn: "2026-12-26", nmae: "x" };
+      const input = { ...newGoal, id: "7", createdOn: "2026-12-26", nmae: "x" };
       assert.deepEqual(problems(Goal, "create", input), [
         "id: id is set by the server",
         "createdOn: createdOn is set by the server",
@@ -86,7 +86,7 @@ for (const [ style, Goal ] of Object.entries(styles)) {
     });
     
     await t.test("rejects a change to what can't change", function () {
-      const changes = { id, accountID: 4, createdOn: "2027-01-01" };
+      const changes = { id, accountID: "4", createdOn: "2027-01-01" };
       for (const operation of ["update", "patch"]) {
         const input = { ...editable, ...changes };
         assert.deepEqual(problems(Goal, operation, input), [
@@ -141,7 +141,7 @@ for (const [ style, Goal ] of Object.entries(styles)) {
     
     await t.test("rejects a change to a different record", function () {
       assert.throws(
-        () => Goal.from(goal).patch({ id: 8, name: "Car" }),
+        () => Goal.from(goal).patch({ id: "8", name: "Car" }),
         /is for a different record/,
       );
     });
@@ -184,7 +184,7 @@ for (const [ style, Goal ] of Object.entries(styles)) {
       assert.equal(saved.isSameEntity(later), true);
       assert.equal(saved.isSameRecord(later), false);
       assert.equal(saved.isSameRecord(Goal.from(goal)), true);
-      assert.equal(saved.isSameEntity({ ...goal, id: 8 }), false);
+      assert.equal(saved.isSameEntity({ ...goal, id: "8" }), false);
       assert.equal(saved.isSameEntity(undefined), false);
     });
     
@@ -389,7 +389,7 @@ test("a field can be called name or description", function () {
     name = text();
     description = text(optional());
   }
-  const book = Book.from({ id: 1, name: "Boats", description: null });
+  const book = Book.from({ id: "1", name: "Boats", description: null });
   assert.equal(book.name, "Boats");
   assert.deepEqual(Book.fieldsFor("create"), ["name", "description"]);
   assert.deepEqual(Object.keys(Book.describe().fields), [
@@ -405,11 +405,11 @@ test("a class that has a constructor still can't be made with new", () => {
       super(...values);
     }
   }
-  assert.throws(() => new Book({ id: 1 }), {
+  assert.throws(() => new Book({ id: "1" }), {
     message:
       "Book records are made with Book.from(record), not new Book(record).",
   });
-  assert.equal(Book.from({ id: 1 }).id, 1);
+  assert.equal(Book.from({ id: "1" }).id, "1");
 });
 
 test("a class can have its own methods, which a change keeps", function () {

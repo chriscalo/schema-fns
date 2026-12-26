@@ -10,6 +10,7 @@ export const postgres = {
   tableOptions: "",
   types: {
     text: varchar,
+    digits: () => "bigint",
     date: () => "date",
     boolean: () => "boolean",
     number: exactNumber,
@@ -49,6 +50,7 @@ export const sqlite = {
   tableOptions: " strict",
   types: {
     text: () => "text",
+    digits: () => "integer",
     date: () => "text",
     boolean: () => "integer",
     number: ({ decimalPlaces }) => decimalPlaces === 0 ? "integer" : "real",

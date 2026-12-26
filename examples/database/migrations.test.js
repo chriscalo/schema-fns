@@ -8,7 +8,9 @@ import {
   model, identifier, text, date, boolean, choice, optional, defaultsTo,
   maxLength, min, max, moreThan, decimal, decimalPlaces, dateOrderRule,
 } from "#/model.js";
-import { createTables, describeTables, mysql, postgres } from "#/tables.js";
+import {
+  createTables, describeTables, fromDatabase, mysql, postgres,
+} from "#/tables.js";
 import { planMigration, UndecidedError } from "#/migrations.js";
 import { count, money, title } from "#/examples/viaticus/kinds.js";
 import * as changes from "./changes.js";
@@ -39,8 +41,8 @@ for (const { engine, open } of databases) {
       await database.run(createTables(before, engine));
       await insert(database, engine, "Goal", { name: "Boat" });
       await database.run(migration.apply);
-      assert.deepEqual(await readRows(database, engine, "Target"), [
-        { id: 1, name: "Boat" },
+      assert.deepEqual(await readRows(database, engine, "Target", small), [
+        { id: "1", name: "Boat" },
       ]);
       assert.deepEqual(
         withoutIndexes(await database.describe()),
@@ -59,8 +61,8 @@ for (const { engine, open } of databases) {
       await database.run(`delete from ${engine.quote("Goal")} where id = 2;`);
       await database.run(plan({ Goal: before }, { Goal: after }, engine).apply);
       await insert(database, engine, "Goal", { name: "Car" });
-      const rows = await readRows(database, engine, "Goal");
-      assert.deepEqual(rows.map(({ id }) => id), [1, 3]);
+      const rows = await readRows(database, engine, "Goal", after);
+      assert.deepEqual(rows.map(({ id }) => id), ["1", "3"]);
       await database.close();
     });
     
@@ -76,7 +78,8 @@ for (const { engine, open } of databases) {
       await assert.rejects(database.run(migration.apply));
       await database.run("rollback;");
       await assertSameAsNew(database, open, engine, { Goal: before });
-      assert.equal((await readRows(database, engine, "Goal")).length, 2);
+      const unchanged = await readRows(database, engine, "Goal", before);
+      assert.equal(unchanged.length, 2);
       await database.close();
     });
     
@@ -98,10 +101,12 @@ for (const { engine, open } of databases) {
             await database.run(createTables(before, engine));
             const row = rowFor(oldFields);
             if (row) await insert(database, engine, "Goal", row);
-            const [ saved ] = await readRows(database, engine, "Goal");
+            const [ saved ] =
+              await readRows(database, engine, "Goal", before.Goal);
             await database.run(migration.apply);
             await assertSameAsNew(database, open, engine, after);
-            const [ kept ] = await readRows(database, engine, "Goal");
+            const [ kept ] =
+              await readRows(database, engine, "Goal", after.Goal);
             for (const name of Object.keys(kept ?? {})) {
               if (name in saved) assert.deepEqual(kept[name], saved[name]);
             }
@@ -274,10 +279,11 @@ async function runChange(database, engine, change) {
   
   await database.run(createTables(before, engine));
   for (const row of rows) await insert(database, engine, "Goal", row);
-  const saved = await readRows(database, engine, "Goal");
+  const saved = await readRows(database, engine, "Goal", change.before);
   
+  const found = await database.query(migration.rowsToFixBeforeApply ?? "");
   assert.deepEqual(
-    await database.query(migration.rowsToFixBeforeApply ?? ""),
+    found.map(({ problem, id }) => ({ problem, id: String(id) })),
     toFix,
   );
   for (const { id } of toFix) {
@@ -290,8 +296,8 @@ async function runChange(database, engine, change) {
   
   await database.run(migration.apply);
   assert.deepEqual(
-    await readRows(database, engine, "Goal"),
-    expected.map((row, index) => sortKeys({ id: index + 1, ...row })),
+    await readRows(database, engine, "Goal", change.after),
+    expected.map((row, index) => sortKeys({ id: String(index + 1), ...row })),
   );
   await assertSameAsNew(database, findOpen(engine), engine, after);
   
@@ -304,7 +310,10 @@ async function runChange(database, engine, change) {
   await assertSameAsNew(database, findOpen(engine), engine, before);
   const isLossless = !change.answer && !change.fix;
   if (isLossless) {
-    assert.deepEqual(await readRows(database, engine, "Goal"), saved);
+    assert.deepEqual(
+      await readRows(database, engine, "Goal", change.before),
+      saved,
+    );
   }
 }
 
@@ -335,11 +344,11 @@ function withoutIndexes(description) {
   return description.filter(({ name }) => !name.startsWith("sqlite_"));
 }
 
-async function readRows(database, engine, table) {
+async function readRows(database, engine, table, model) {
   const rows = await database.query(
     `select * from ${engine.quote(table)} order by id;`,
   );
-  return rows.map(sortKeys);
+  return rows.map((row) => sortKeys(fromDatabase(model, row)));
 }
 
 function sortKeys(row) {

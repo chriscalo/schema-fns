@@ -12,7 +12,8 @@ export function describeTables(models) {
   return Object.fromEntries(Object.entries(models).map(([ name, model ]) => {
     const { fields, rules } = model.describe();
     const columns = Object.entries(fields).map(([ fieldName, field ]) => {
-      const facts = columnFacts.filter((fact) => field[fact] !== undefined);
+      const facts = (field.digits ? digitsFacts : columnFacts)
+        .filter((fact) => field[fact] !== undefined);
       return [
         fieldName,
         Object.fromEntries(facts.map((fact) => [fact, field[fact]])),
@@ -27,6 +28,42 @@ const columnFacts = [
   "type", "identifier", "optional", "default", "minLength", "maxLength",
   "minimum", "greaterThan", "maximum", "decimalPlaces", "values",
 ];
+
+// An ID is text in the model and a whole number in the database, so its length
+// as text doesn't apply there.
+const digitsFacts = ["type", "digits", "identifier", "optional", "default"];
+
+/**
+ * Turns a row from a database into what the model expects. Databases disagree
+ * about how to return the same value: one gives 5000, and another "5000.00".
+ */
+export function fromDatabase(model, row) {
+  const { fields } = model.describe();
+  return Object.fromEntries(Object.entries(row).map(([ name, value ]) => {
+    return [name, fromColumn(name, fields[name], value)];
+  }));
+};
+
+function fromColumn(name, field, value) {
+  if (!field || value === null) return value;
+  if (field.digits) return String(requireExact(name, value));
+  if (field.type === "number") return requireExact(name, Number(value));
+  if (field.type === "boolean") return Boolean(value);
+  return value;
+}
+
+// Past this size, a database driver may have already rounded the number.
+function requireExact(name, value) {
+  const isTooBig =
+    typeof value === "number" && Math.abs(value) > Number.MAX_SAFE_INTEGER;
+  if (isTooBig) {
+    throw new RangeError(
+      `${name} is too big to be exact as a number. If it's an ID, set the ` +
+      "database driver to return big numbers as text.",
+    );
+  }
+  return value;
+}
 
 export function createTables(models, engine) {
   return Object.entries(describeTables(models))
@@ -67,7 +104,7 @@ export function columnDefinition(name, column, engine) {
 };
 
 export function columnType(name, column, engine) {
-  const makeType = engine.types[column.type];
+  const makeType = engine.types[column.digits ? "digits" : column.type];
   if (!makeType) {
     throw new TypeError(`${name}: no column can hold a ${column.type}.`);
   }
@@ -109,6 +146,7 @@ const longestName = 63;
 
 function columnCondition(name, column, engine) {
   if (column.identifier) return null;
+  if (column.digits) return `${name} > 0`;
   const { type, minLength = 1, minimum, greaterThan, maximum, values } = column;
   const conditions = [];
   if (type === "text" && !values) {

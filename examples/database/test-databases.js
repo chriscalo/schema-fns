@@ -26,8 +26,8 @@ const startedPostgres = {};
 
 async function openPostgres(name = "main") {
   startedPostgres[name] ??= new PGlite({
-    // Read numbers and dates the way that the models write them.
-    parsers: { 20: Number, 1700: Number, 1082: String },
+    // Whole numbers and dates come back as text, so that nothing is rounded.
+    parsers: { 20: String, 1082: String },
   });
   const database = startedPostgres[name];
   await database.exec(
@@ -64,7 +64,9 @@ async function openSQLite() {
     run: async (sql) => database.exec(sql),
     query: async (sql) => {
       return splitStatements(sql).flatMap((statement) => {
-        return database.prepare(statement).all().map((row) => ({ ...row }));
+        const prepared = database.prepare(statement);
+        prepared.setReadBigInts(true);
+        return prepared.all().map(withoutBigInts);
       });
     },
     describe() {
@@ -83,6 +85,7 @@ async function openMySQL(name = "main") {
     database: `${process.env.MYSQL_DATABASE}_${name}`,
     multipleStatements: true,
     dateStrings: true,
+    supportBigNumbers: true,
     decimalNumbers: true,
   });
   await dropTables();
@@ -117,6 +120,15 @@ async function openMySQL(name = "main") {
       await connection.query(`drop table \`${name}\``);
     }
   }
+}
+
+// A whole number becomes text only when it's too big to be a number.
+function withoutBigInts(row) {
+  return Object.fromEntries(Object.entries(row).map(([ name, value ]) => {
+    if (typeof value !== "bigint") return [name, value];
+    const number = Number(value);
+    return [name, Number.isSafeInteger(number) ? number : String(value)];
+  }));
 }
 
 function splitStatements(sql) {

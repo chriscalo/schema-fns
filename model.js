@@ -199,13 +199,14 @@ export const boolean = kind(type(Boolean));
 export const webAddress = kind(string.url());
 export const emailAddress = kind(string.email());
 
-/** The server chooses it, and it never changes. */
-export const identifier = kind(
-  attribute({ identifier: true }),
-  number.integer(),
-  number.positive(),
-  number.max(Number.MAX_SAFE_INTEGER),
-);
+/**
+ * The ID of another record. It's always text, such as "42", because JavaScript
+ * and JSON quietly round a number that's too big.
+ */
+export const reference = kind(string(), digits(), string.maxLength(18));
+
+/** The record's own ID. The server chooses it, and it never changes. */
+export const identifier = kind(attribute({ identifier: true }), reference());
 
 export function choice(values, ...more) {
   return schema(oneOf(...values), ...more);
@@ -246,6 +247,18 @@ function attribute(fact) {
 
 export const { minLength, maxLength } = string;
 export const { min, max, decimalPlaces } = number;
+
+/** A whole number written as text. "042" isn't one, since 42 comes back. */
+export function digits() {
+  return new Validator(function requireDigits(value) {
+    if (typeof value !== "string" || !/^[1-9][0-9]*$/.test(value)) {
+      throw new ValidationError({
+        message: 'Value must be digits in text, such as "42"',
+        details: { value },
+      });
+    }
+  }).withFacts({ type: String }, { digits: true });
+};
 
 export function moreThan(limit) {
   return new Validator(function requireMore(value) {
@@ -300,6 +313,10 @@ export class EmailAddressField extends TextField {
 
 export class NumberField extends Field {
   static checks = [number.finite()];
+};
+
+export class ReferenceField extends Field {
+  static checks = [reference()];
 };
 
 export class IdentifierField extends Field {

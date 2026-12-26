@@ -70,7 +70,7 @@ export const lowerLimit = {
     fields: { id: identifier(), name: title(maxLength(20)) },
   }),
   rows: [{ name: "Boat" }, { name: "A new roof for the garage" }],
-  toFix: [{ problem: "Goal.name is longer than 20", id: 2 }],
+  toFix: [{ problem: "Goal.name is longer than 20", id: "2" }],
   fix: { name: "New garage roof" },
   expected: [{ name: "Boat" }, { name: "New garage roof" }],
 };
@@ -136,7 +136,7 @@ export const addRule = {
     { startDate: "2027-01-01", targetDate: "2027-12-31" },
     { startDate: "2027-01-01", targetDate: "2026-12-31" },
   ],
-  toFix: [{ problem: "Goal breaks endsAfterItStarts", id: 2 }],
+  toFix: [{ problem: "Goal breaks endsAfterItStarts", id: "2" }],
   fix: { targetDate: "2028-12-31" },
   expected: [
     { startDate: "2027-01-01", targetDate: "2027-12-31" },

@@ -21,9 +21,6 @@ export const transactionType = kind(choice(["-", "+", "0"]));
 /** A whole number of things, such as days. */
 export const count = kind(wholeNumber(), min(0), max(LARGEST_WHOLE_NUMBER));
 
-/** The ID of some other record. */
-export const reference = kind(count(), min(1));
-
 /** An amount of money, positive or negative. */
 export const money = kind(
   decimal(),

@@ -1,14 +1,15 @@
 // Every Viaticus model, written as classes with a class for each kind of field.
 
 import {
-  Model, IdentifierField, TextField, WebAddressField, EmailAddressField,
-  DateField, BooleanField, ChoiceField, DateOrderRule, ComparisonRule,
+  Model, IdentifierField, ReferenceField, TextField, WebAddressField,
+  EmailAddressField, DateField, BooleanField, ChoiceField, DateOrderRule,
+  ComparisonRule,
   optional, outputOnly, immutable, inputOnly, defaultsTo, minLength, maxLength,
   min, max, moreThan,
 } from "#/model.js";
 import {
   TitleField, AccountNameField, CategoryNameField, TransactionTypeField,
-  CountField, ReferenceField, MoneyField, TransactionAmountField,
+  CountField, MoneyField, TransactionAmountField,
   QuantityField,
 } from "./field-classes.js";
 

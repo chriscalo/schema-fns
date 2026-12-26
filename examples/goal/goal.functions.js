@@ -1,8 +1,8 @@
 import {
-  model, field, rule, identifier, text, date, optional, outputOnly, immutable,
-  defaultsTo, maxLength, min, dateOrderRule, comparisonRule,
+  model, field, rule, identifier, reference, text, date, optional, outputOnly,
+  immutable, defaultsTo, maxLength, min, dateOrderRule, comparisonRule,
 } from "#/model.js";
-import { title, money, reference } from "#/examples/viaticus/kinds.js";
+import { title, money } from "#/examples/viaticus/kinds.js";
 
 export const Goal = model(
   field("id", identifier()),

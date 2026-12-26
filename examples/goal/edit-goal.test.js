@@ -9,8 +9,8 @@ import { compileScript, parse } from "@vue/compiler-sfc";
 
 const compiledFile = new URL("./EditGoal.compiled.js", import.meta.url);
 const goal = {
-  id: 7,
-  accountID: 3,
+  id: "7",
+  accountID: "3",
   name: "Boat",
   startDate: "2027-01-01",
   startAmount: 0,

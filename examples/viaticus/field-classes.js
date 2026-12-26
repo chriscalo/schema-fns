@@ -32,11 +32,6 @@ export class CountField extends NumberField {
   static checks = [decimalPlaces(0), min(0), max(LARGEST_WHOLE_NUMBER)];
 };
 
-/** The ID of some other record. */
-export class ReferenceField extends CountField {
-  static checks = [min(1)];
-};
-
 /** An amount of money, positive or negative. */
 export class MoneyField extends NumberField {
   static checks = [

@@ -1,8 +1,8 @@
 import {
-  Model, identifier, text, date, optional, outputOnly, immutable, defaultsTo,
-  maxLength, min, dateOrderRule, comparisonRule,
+  Model, identifier, reference, text, date, optional, outputOnly, immutable,
+  defaultsTo, maxLength, min, dateOrderRule, comparisonRule,
 } from "#/model.js";
-import { title, money, reference } from "#/examples/viaticus/kinds.js";
+import { title, money } from "#/examples/viaticus/kinds.js";
 
 export class Goal extends Model {
   id = identifier();

@@ -1,9 +1,9 @@
 import {
-  Model, IdentifierField, TextField, DateField, DateOrderRule,
+  Model, IdentifierField, ReferenceField, TextField, DateField, DateOrderRule,
   ComparisonRule, optional, outputOnly, immutable, defaultsTo, maxLength, min,
 } from "#/model.js";
 import {
-  TitleField, MoneyField, ReferenceField,
+  TitleField, MoneyField,
 } from "#/examples/viaticus/field-classes.js";
 
 export class Goal extends Model {

@@ -23,9 +23,6 @@ export const transactionType = kind(choice(["-", "+", "0"]));
 /** A whole number of things, such as days. */
 export const count = kind(wholeNumber(), min(0), max(LARGEST_WHOLE_NUMBER));
 
-/** The ID of some other record. */
-export const reference = kind(count(), min(1));
-
 /** An amount of money, positive or negative. */
 export const money = kind(
   decimal(),
@@ -79,11 +76,6 @@ export class TransactionTypeField extends ChoiceField {
 /** A whole number of things, such as days. */
 export class CountField extends NumberField {
   static checks = [decimalPlaces(0), min(0), max(LARGEST_WHOLE_NUMBER)];
-};
-
-/** The ID of some other record. */
-export class ReferenceField extends CountField {
-  static checks = [min(1)];
 };
 
 /** An amount of money, positive or negative. */

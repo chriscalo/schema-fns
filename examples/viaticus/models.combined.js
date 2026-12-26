@@ -1,12 +1,12 @@
 // Every Viaticus model, written as classes that use the kinds of field.
 
 import {
-  Model, identifier, text, date, boolean, choice, webAddress, emailAddress,
-  optional, outputOnly, immutable, inputOnly, defaultsTo, minLength, maxLength,
-  min, max, moreThan, dateOrderRule, comparisonRule,
+  Model, identifier, reference, text, date, boolean, choice, webAddress,
+  emailAddress, optional, outputOnly, immutable, inputOnly, defaultsTo,
+  minLength, maxLength, min, max, moreThan, dateOrderRule, comparisonRule,
 } from "#/model.js";
 import {
-  title, accountName, categoryName, transactionType, count, reference, money,
+  title, accountName, categoryName, transactionType, count, money,
   transactionAmount, quantity,
 } from "./kinds.js";
 
