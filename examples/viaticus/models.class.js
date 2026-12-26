@@ -8,10 +8,10 @@ import {
 import {
   id, title, money, accountName, categoryName, transactionType,
   transactionAmount, wholeNumber, quantity,
-} from "./checks.js";
+} from "./kinds.js";
 
 
-// Field types that Viaticus adds
+// The kinds of field that Viaticus has, as classes
 
 class ReferenceField extends Field {
   constructor(options) {
@@ -74,28 +74,13 @@ class MoneyField extends Field {
 }
 
 
-// Shared by more than one model
-
-class OwnedModel extends Model {
-  id = new IdentifierField();
-  userID = new ReferenceField({ outputOnly: true });
-}
-
-class AccountBaseModel extends OwnedModel {
-  name = new TitleField();
-  include = new BooleanField({ outputOnly: true });
-}
-
-class TransactionBaseModel extends OwnedModel {
-  description = new TitleField();
-  account = new AccountNameField();
-  amount = new TransactionAmountField();
-}
-
-
 // The models
 
-export class AccountModel extends AccountBaseModel {
+export class AccountModel extends Model {
+  id = new IdentifierField();
+  userID = new ReferenceField({ outputOnly: true });
+  name = new TitleField();
+  include = new BooleanField({ outputOnly: true });
   type = new ChoiceField({ choices: ["ASSET", "LIABILITY"] });
   institutionID = new TextField({ maxLength: 32, optional: true });
   websiteLink = new TextField({
@@ -105,11 +90,19 @@ export class AccountModel extends AccountBaseModel {
   });
 };
 
-export class ExpenseModel extends AccountBaseModel {
+export class ExpenseModel extends Model {
+  id = new IdentifierField();
+  userID = new ReferenceField({ outputOnly: true });
+  name = new TitleField();
+  include = new BooleanField({ outputOnly: true });
   movingAverageDays = new WholeNumberField({ minimum: 1 });
 };
 
-export class GoalModel extends AccountBaseModel {
+export class GoalModel extends Model {
+  id = new IdentifierField();
+  userID = new ReferenceField({ outputOnly: true });
+  name = new TitleField();
+  include = new BooleanField({ outputOnly: true });
   startDate = new DateField();
   startAmount = new MoneyField({ default: 0, minimum: 0 });
   targetDate = new DateField();
@@ -123,7 +116,11 @@ export class GoalModel extends AccountBaseModel {
   );
 };
 
-export class InvestmentModel extends AccountBaseModel {
+export class InvestmentModel extends Model {
+  id = new IdentifierField();
+  userID = new ReferenceField({ outputOnly: true });
+  name = new TitleField();
+  include = new BooleanField({ outputOnly: true });
   cashBalance = new MoneyField({ default: 0 });
 };
 
@@ -136,21 +133,32 @@ export class HoldingModel extends Model {
   quantity = new QuantityField();
 };
 
-export class TransactionModel extends TransactionBaseModel {
+export class TransactionModel extends Model {
+  id = new IdentifierField();
+  userID = new ReferenceField({ outputOnly: true });
+  description = new TitleField();
+  account = new AccountNameField();
+  amount = new TransactionAmountField();
   type = new TransactionTypeField({ optional: true });
   category = new CategoryNameField({ optional: true });
   date = new DateField();
   bankID = new TextField({ maxLength: 128, outputOnly: true, optional: true });
 };
 
-export class ImportedTransactionModel extends TransactionBaseModel {
+export class ImportedTransactionModel extends Model {
+  id = new IdentifierField();
+  userID = new ReferenceField({ outputOnly: true });
+  description = new TitleField();
+  account = new AccountNameField();
+  amount = new TransactionAmountField();
   date = new DateField();
   bankID = new TextField({ maxLength: 128 });
 };
 
-// A class can't pass a difference to its parent, so `account` and `amount` are
-// written again, and so are `type` and `category`.
-export class ReminderModel extends TransactionBaseModel {
+export class ReminderModel extends Model {
+  id = new IdentifierField();
+  userID = new ReferenceField({ outputOnly: true });
+  description = new TitleField();
   account = new AccountNameField({ optional: true });
   amount = new TransactionAmountField({ optional: true });
   type = new TransactionTypeField({ optional: true });
@@ -160,7 +168,9 @@ export class ReminderModel extends TransactionBaseModel {
   link = new TextField({ maxLength: 50, format: "url", optional: true });
 };
 
-export class TaskModel extends OwnedModel {
+export class TaskModel extends Model {
+  id = new IdentifierField();
+  userID = new ReferenceField({ outputOnly: true });
   name = new TitleField({ outputOnly: true });
   description = new TextField({ maxLength: 2048, outputOnly: true });
   dueDate = new DateField({ outputOnly: true, optional: true });

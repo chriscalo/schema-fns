@@ -9,8 +9,7 @@ import {
  * with each one, and the rules between them. Every schema for that kind of
  * thing comes from its model.
  */
-export function model(...args) {
-  const parts = args.flat();
+export function model(...parts) {
   const [ first ] = parts;
   if (isPlainObject(first)) return modelFromObject(first);
   return new ModelDefinition(
@@ -25,43 +24,6 @@ function modelFromObject({ fields = {}, rules = {}, ...others }) {
     throw new TypeError(`A model has fields and rules, not ${unknown}.`);
   }
   return new ModelDefinition(Object.entries(fields), Object.entries(rules));
-}
-
-/**
- * Fields that several models share. Returns a function that a model calls with
- * the names of the ones it uses, so that every field shows in the model:
- * 
- *     const personFields = sharedFields(
- *       required("name", string.maxLength(100)),
- *       required("email", string.email()),
- *     );
- * 
- *     model(identifier("id"), personFields("name", optional("email")));
- * 
- * `optional("email")` is the shared field with one thing changed.
- */
-export function sharedFields(...definitions) {
-  const shared = new Map(definitions.map(toEntry));
-  
-  return function useFields(...uses) {
-    return uses.map(function useField(use) {
-      const [ name, change ] = isKey(use) ? toEntry(use) : [use];
-      if (!shared.has(name)) {
-        const names = Array.from(shared.keys()).join(", ");
-        throw new TypeError(
-          `${name} isn't a shared field. These are: ${names}`,
-        );
-      }
-      const check = shared.get(name);
-      return key(name, change ? withChange(check, change) : check);
-    });
-  };
-};
-
-// The change says what kind of field it is, and can add more checks.
-function withChange(check, change) {
-  const facts = check.facts.filter(({ label }) => !kinds.includes(label));
-  return schema(check, change).withFacts(...facts, ...change.facts);
 }
 
 /** The same thing as `model()`, written as a class. */

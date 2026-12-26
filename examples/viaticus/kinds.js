@@ -1,4 +1,5 @@
-// The checks that Viaticus models share. All three styles use these.
+// The kinds of field that Viaticus has. Each one is defined once, here, and all
+// three styles use them.
 
 import { schema, string, number, oneOf } from "#/schema.js";
 
@@ -57,4 +58,12 @@ export function quantity() {
     number.decimalPlaces(3),
     number.max(LARGEST_QUANTITY),
   );
+};
+
+export function date() {
+  return string.isoDate();
+};
+
+export function webAddress() {
+  return string.url();
 };

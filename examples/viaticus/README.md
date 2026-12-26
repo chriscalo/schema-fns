@@ -1,87 +1,57 @@
 # Sharing between models
 
-Models have a lot in common, and most of it is almost the same but not quite. This is every kind of record that Viaticus saves, ten in all, written in each of the three styles from [the goal example](../goal/README.md). The question is how much has to be written again when something is only a little different.
+This is every kind of record that Viaticus saves, ten in all, written in each of the three styles from [the goal example](../goal/README.md).
 
 - [As functions](models.functions.js)
 - [As objects](models.object.js)
 - [As classes](models.class.js)
 
-All three share the same [checks](checks.js), and make the same ten models. The [tests](models.test.js) confirm that.
+The [tests](models.test.js) confirm that all three make the same ten models.
 
-## What Viaticus models share
+## The rule for sharing
 
-- **A check:** a title is at most 191 characters, in eight models.
-- **A group of fields:** accounts, expenses, goals, and investments all have an ID, a user, a name, and whether they're included in totals.
-- **A group inside a group:** transactions and tasks share only the ID and the user.
-- **A group with a difference in it:** a transaction has to have an account and an amount. A reminder has the same two fields, and can leave them out.
-- **Part of a group:** an imported transaction has no type or category.
+**Every model lists all of its own fields.** Nothing hides which ones it has.
 
-## A group with a difference in it
-
-This is where the styles come apart.
-
-**As functions,** a shared field is defined once, and each model names the ones it uses. `optional("account")` is the shared field with one thing changed:
+**Kinds of field are shared.** A title is at most 191 characters, in eight models. That's written once, in [`kinds.js`](kinds.js), with everything else that has a meaning of its own: money, a date, an account name, a type of transaction.
 
 ```javascript
-const transactionFields = sharedFields(
-  required("description", title()),
-  required("account", accountName()),
-  required("amount", transactionAmount()),
-  optional("type", transactionType()),
-  optional("category", categoryName()),
-);
+export function title() {
+  return string.maxLength(191);
+};
 
-const TransactionModel = model(
-  ownedFields("id", "userID"),
-  transactionFields("description", "account", "amount", "type", "category"),
-  // …
-);
-
-const ReminderModel = model(
-  ownedFields("id", "userID"),
-  transactionFields("description", "type", "category"),
-  transactionFields(optional("account"), optional("amount")),
-  // …
-);
+export function id() {
+  return schema(wholeNumber(), number.positive());
+};
 ```
 
-Every field a model has shows in the model. Only the checks are somewhere else.
+Kinds are made from other kinds. An `id()` is a `wholeNumber()` that's also positive.
 
-**As objects,** a function returns the group, and takes the difference as an argument. The model spreads the group into its fields, as in `...transactionFields(optional)`. That hides which fields the model has.
+## Almost the same
 
-**As classes,** a parent can't be told about the difference, so the fields are written again:
+A transaction has to have an account and an amount. A reminder has the same two fields, and can leave them out. The difference is the first word on the line, and what's the same is shared:
 
 ```javascript
-class TransactionBaseModel extends OwnedModel {
-  description = new TitleField();
-  account = new AccountNameField();
-  amount = new TransactionAmountField();
-}
+// In TransactionModel
+required("account", accountName()),
+required("amount", transactionAmount()),
 
-class ReminderModel extends TransactionBaseModel {
-  account = new AccountNameField({ optional: true });
-  amount = new TransactionAmountField({ optional: true });
-  // …
-}
+// In ReminderModel
+optional("account", accountName()),
+optional("amount", transactionAmount()),
 ```
 
-A function that makes a class would avoid that, but then the sharing is done by functions again.
+One more check goes on the end:
 
-## Other differences
+```javascript
+required("acquisitionPrice", money()),
+required("targetAmount", money(), number.positive()),
+```
 
-- **Part of a group.** As functions, a model names only the fields it needs. An imported transaction leaves out `type` and `category`. As objects or classes, that takes another, smaller group.
-- **More than one group.** A model can use any number of groups as functions or as objects. A class has one parent, so `type` and `category` are written in both models that have them.
-- **The same field twice.** As functions, it's an error. As objects and classes, the last one wins without saying so.
-- **A name that's misspelled.** As functions, it's an error that lists the right names.
-- **A check used by a class** needs a field class around it. This has nine of them.
+## How the styles compare
 
-## Totals
-
-The ten models have 70 fields between them.
-
-- **Functions:** 42 fields defined, in 86 lines
-- **Objects:** 42 fields defined, in 114 lines
-- **Classes:** 46 fields defined, in 132 lines
+- **Functions:** 92 lines for the ten models. Every kind works as it is.
+- **Objects:** 114 lines, for the same kinds. The rest is nesting.
+- **Classes:** 99 lines, and 51 more for nine field classes that wrap the kinds. A check can only be added to a field if its class has an option for it.
 
 ## What's left out
 

@@ -8,70 +8,41 @@ import {
   datesInOrder, increasingOrEqual,
 } from "#/model.js";
 import {
-  id, title, money, accountName, categoryName, transactionType,
-  transactionAmount, wholeNumber, quantity,
-} from "./checks.js";
-
-
-// Shared by more than one model
-
-function ownedFields() {
-  return {
-    id: identifier(),
-    userID: outputOnly(id()),
-  };
-}
-
-function accountFields() {
-  return {
-    ...ownedFields(),
-    name: required(title()),
-    include: outputOnly(type(Boolean)),
-  };
-}
-
-// `kind` is required for a transaction, and optional for a reminder of one.
-function transactionFields(kind) {
-  return {
-    ...ownedFields(),
-    description: required(title()),
-    account: kind(accountName()),
-    amount: kind(transactionAmount()),
-  };
-}
-
-function sortingFields() {
-  return {
-    type: optional(transactionType()),
-    category: optional(categoryName()),
-  };
-}
-
-
-// The models
+  id, title, date, money, quantity, wholeNumber, webAddress, accountName,
+  categoryName, transactionType, transactionAmount,
+} from "./kinds.js";
 
 export const AccountModel = model({
   fields: {
-    ...accountFields(),
+    id: identifier(),
+    userID: outputOnly(id()),
+    name: required(title()),
+    include: outputOnly(type(Boolean)),
     type: required(oneOf("ASSET", "LIABILITY")),
     institutionID: optional(string.maxLength(32)),
-    websiteLink: optional(string.maxLength(2048), string.url()),
+    websiteLink: optional(webAddress(), string.maxLength(2048)),
   },
 });
 
 export const ExpenseModel = model({
   fields: {
-    ...accountFields(),
+    id: identifier(),
+    userID: outputOnly(id()),
+    name: required(title()),
+    include: outputOnly(type(Boolean)),
     movingAverageDays: required(wholeNumber(), number.min(1)),
   },
 });
 
 export const GoalModel = model({
   fields: {
-    ...accountFields(),
-    startDate: required(string.isoDate()),
-    startAmount: optional(defaultsTo(0), money(), number.nonNegative()),
-    targetDate: required(string.isoDate()),
+    id: identifier(),
+    userID: outputOnly(id()),
+    name: required(title()),
+    include: outputOnly(type(Boolean)),
+    startDate: required(date()),
+    startAmount: optional(defaultsTo(0), money(), number.min(0)),
+    targetDate: required(date()),
     targetAmount: required(money(), number.positive()),
     dailyAmount: outputOnly(money()),
   },
@@ -84,7 +55,10 @@ export const GoalModel = model({
 
 export const InvestmentModel = model({
   fields: {
-    ...accountFields(),
+    id: identifier(),
+    userID: outputOnly(id()),
+    name: required(title()),
+    include: outputOnly(type(Boolean)),
     cashBalance: optional(defaultsTo(0), money()),
   },
 });
@@ -94,7 +68,7 @@ export const HoldingModel = model({
     id: identifier(),
     investmentID: required(immutable(), id()),
     symbol: required(string.maxLength(8)),
-    acquisitionDate: outputOnly(optional(), string.isoDate()),
+    acquisitionDate: outputOnly(optional(), date()),
     acquisitionPrice: required(money()),
     quantity: required(quantity()),
   },
@@ -102,37 +76,52 @@ export const HoldingModel = model({
 
 export const TransactionModel = model({
   fields: {
-    ...transactionFields(required),
-    ...sortingFields(),
-    date: required(string.isoDate()),
+    id: identifier(),
+    userID: outputOnly(id()),
+    date: required(date()),
+    description: required(title()),
+    account: required(accountName()),
+    amount: required(transactionAmount()),
+    type: optional(transactionType()),
+    category: optional(categoryName()),
     bankID: outputOnly(optional(), string.maxLength(128)),
   },
 });
 
 export const ImportedTransactionModel = model({
   fields: {
-    ...transactionFields(required),
-    date: required(string.isoDate()),
+    id: identifier(),
+    userID: outputOnly(id()),
+    date: required(date()),
+    description: required(title()),
+    account: required(accountName()),
+    amount: required(transactionAmount()),
     bankID: required(string.maxLength(128)),
   },
 });
 
 export const ReminderModel = model({
   fields: {
-    ...transactionFields(optional),
-    ...sortingFields(),
-    startDate: required(string.isoDate()),
+    id: identifier(),
+    userID: outputOnly(id()),
+    description: required(title()),
+    account: optional(accountName()),
+    amount: optional(transactionAmount()),
+    type: optional(transactionType()),
+    category: optional(categoryName()),
+    startDate: required(date()),
     monthsBetween: required(wholeNumber(), number.min(0), number.max(24)),
-    link: optional(string.maxLength(50), string.url()),
+    link: optional(webAddress(), string.maxLength(50)),
   },
 });
 
 export const TaskModel = model({
   fields: {
-    ...ownedFields(),
+    id: identifier(),
+    userID: outputOnly(id()),
     name: outputOnly(title()),
     description: outputOnly(string.maxLength(2048)),
-    dueDate: outputOnly(optional(), string.isoDate()),
+    dueDate: outputOnly(optional(), date()),
     complete: optional(defaultsTo(false), type(Boolean)),
   },
 });
@@ -144,6 +133,6 @@ export const UserModel = model({
     password: required(inputOnly(), string.minLength(8), string.maxLength(128)),
     firstName: optional(string.maxLength(20)),
     lastName: optional(string.maxLength(20)),
-    email: optional(string.maxLength(50), string.email()),
+    email: optional(string.email(), string.maxLength(50)),
   },
 });

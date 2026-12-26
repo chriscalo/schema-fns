@@ -6,7 +6,7 @@ import {
 import {
   Model, model, identifier, immutable, outputOnly, defaultsTo, datesInOrder,
   increasingOrEqual, IdentifierField, TextField, NumberField, DateField,
-  DatesInOrder, sharedFields,
+  DatesInOrder,
 } from "#/model.js";
 import { GoalModel as FunctionsModel } from
   "#/examples/goal/goal-model.functions.js";
@@ -326,48 +326,25 @@ test("a check written as a plain function still runs", function () {
   ]);
 });
 
-test("models can share fields", async function (t) {
-  const personFields = sharedFields(
-    required("name", string.maxLength(100)),
-    required("email", string.email()),
+test("an app can name its own kinds of field", function () {
+  function title() {
+    return string.maxLength(100);
+  }
+  function owner(name) {
+    return outputOnly(name, number.integer(), number.positive());
+  }
+  
+  const BookModel = model(
+    identifier("id"),
+    owner("userID"),
+    required("name", title()),
+    optional("subtitle", title(), string.minLength(3)),
   );
-  
-  await t.test("as they are", function () {
-    const { fields } = model(identifier("id"), personFields("name", "email"));
-    assert.deepEqual(fields.name.labels, ["required"]);
-    assert.equal(fields.name.maxLength, 100);
-  });
-  
-  await t.test("with one thing changed", function () {
-    const ContactModel = model(
-      identifier("id"),
-      personFields(required("name", string.maxLength(50)), optional("email")),
-    );
-    assert.equal(ContactModel.fields.name.maxLength, 50);
-    assert.deepEqual(ContactModel.fields.email.labels, ["optional"]);
-    assert.deepEqual(ContactModel.create({ name: "Sam" }), {
-      name: "Sam",
-      email: null,
-    });
-    const input = { name: "x".repeat(60), email: "sam" };
-    assert.deepEqual(problems(ContactModel, "create", input), [
-      "name: String must be no longer than 50 characters",
-      "email: Value must be a valid email address",
-    ]);
-  });
-  
-  await t.test("without changing the shared ones", function () {
-    model(identifier("id"), personFields(optional("name")));
-    const { fields } = model(identifier("id"), personFields("name"));
-    assert.deepEqual(fields.name.labels, ["required"]);
-  });
-  
-  await t.test("and a misspelled name is an error", function () {
-    assert.throws(
-      () => personFields("nmae"),
-      /nmae isn't a shared field\. These are: name, email/,
-    );
-  });
+  const { userID, name, subtitle } = BookModel.fields;
+  assert.deepEqual(userID.labels, ["outputOnly"]);
+  assert.deepEqual([name.maxLength, subtitle.maxLength], [100, 100]);
+  assert.equal(subtitle.minLength, 3);
+  assert.equal(name.minLength, undefined);
 });
 
 test("a class can build on another", function () {
