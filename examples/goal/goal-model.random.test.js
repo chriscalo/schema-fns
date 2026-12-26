@@ -118,7 +118,8 @@ function isValidByHand(input, operation) {
     const given = takes.filter((name) => input[name] !== undefined);
     if (given.length < 2) return false;
     const isCleared = given.some((name) => {
-      return name !== "notes" && isEmpty(input[name]);
+      const isOptional = name === "notes" || name === "startAmount";
+      return !isOptional && isEmpty(input[name]);
     });
     if (isCleared) return false;
   }

@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  Validator, ValidationError, key, required, optional, string, number, oneOf,
-  type,
+  Validator, ValidationError, required, optional, string, number, oneOf, type,
 } from "#/schema.js";
 import {
   Model, model, identifier, immutable, outputOnly, defaultsTo, datesInOrder,
-  increasingOrEqual,
+  increasingOrEqual, IdentifierField, TextField, NumberField, DateField,
+  DatesInOrder,
 } from "#/model.js";
 import { GoalModel as FunctionsModel } from
   "#/examples/goal/goal-model.functions.js";
@@ -107,6 +107,12 @@ for (const [ style, GoalModel ] of Object.entries(styles)) {
       assert.equal(GoalModel.patch(goal, { id, notes: null }).notes, null);
     });
     
+    await t.test("goes back to the default when it's cleared", function () {
+      const saved = { ...goal, startAmount: 100 };
+      const patched = GoalModel.patch(saved, { id, startAmount: null });
+      assert.equal(patched.startAmount, 0);
+    });
+    
     await t.test("rejects a patch that clears a required field", function () {
       for (const empty of [null, ""]) {
         assert.deepEqual(problems(GoalModel, "patch", { id, name: empty }), [
@@ -199,63 +205,92 @@ test("a mistake in a model fails right away", async function (t) {
   const mistakes = {
     "no identifier": [
       /needs one identifier/,
-      () => model({ name: required(string()) }),
+      () => model(required("name", string())),
     ],
     "two identifiers": [
       /this has 2/,
-      () => model({ id: identifier(), other: identifier() }),
+      () => model(identifier("id"), identifier("other")),
     ],
-    "a field with no label": [
-      /say if it's required\(\), optional\(\), or defaultsTo\(\)/,
-      () => model({ id: identifier(), name: string() }),
+    "a field that doesn't say what kind it is": [
+      /name: say if it's an identifier\(\), required\(\)/,
+      () => model({ fields: { id: identifier(), name: string() } }),
     ],
-    "two labels that disagree": [
-      /can't both be true/,
-      () => model({ id: identifier(), name: required(optional(string())) }),
+    "a field that's two kinds": [
+      /can't be both required\(\) and optional\(\)/,
+      () => model(identifier("id"), required("name", optional())),
+    ],
+    "a default for a required field": [
+      /only for an optional\(\) field/,
+      () => model(identifier("id"), required("size", defaultsTo(1), number())),
+    ],
+    "a field the server sets that's immutable": [
+      /only for a field that the caller sets/,
+      () => model(identifier("id"), outputOnly("size", immutable(), number())),
     ],
     "two types that disagree": [
       /can't be both/,
-      () => model({
-        id: identifier(),
-        name: required(string.maxLength(5), number.min(1)),
-      }),
+      () => {
+        return model(
+          identifier("id"),
+          required("name", string.maxLength(5), number.min(1)),
+        );
+      },
     ],
     "a default that breaks its own checks": [
       hasValidationErrors,
-      () => model({ id: identifier(), size: defaultsTo(0, number.min(1)) }),
+      () => {
+        return model(
+          identifier("id"),
+          optional("size", defaultsTo(0), number.min(1)),
+        );
+      },
     ],
     "a rule for a field that isn't there": [
       /names endDate, which isn't a field/,
-      () => model(
-        key("id", identifier()),
-        key("startDate", required(), string.isoDate()),
-        datesInOrder("startDate", "endDate"),
-      ),
+      () => {
+        return model(
+          identifier("id"),
+          required("startDate", string.isoDate()),
+          datesInOrder("startDate", "endDate"),
+        );
+      },
     ],
     "a rule for the wrong type": [
       /compares a number, but startDate is a date/,
-      () => model(
-        key("id", identifier()),
-        key("startDate", required(), string.isoDate()),
-        increasingOrEqual("startDate", "startDate"),
-      ),
+      () => {
+        return model(
+          identifier("id"),
+          required("startDate", string.isoDate()),
+          increasingOrEqual("startDate", "startDate"),
+        );
+      },
     ],
     "the same field twice": [
       /name is in the model twice/,
-      () => model(
-        key("id", identifier()),
-        key("name", required(), string()),
-        key("name", optional(), string()),
-      ),
+      () => {
+        return model(
+          identifier("id"),
+          required("name", string()),
+          optional("name", string()),
+        );
+      },
+    ],
+    "an object with an unknown part": [
+      /has fields and rules, not feilds/,
+      () => model({ feilds: {} }),
+    ],
+    "an unknown option for a field class": [
+      /has no maxLenght option/,
+      () => new TextField({ maxLenght: 5 }),
     ],
     "a rule above its fields in a class": [
       /comes after the rule/,
       () => {
         class EventModel extends Model {
-          id = identifier();
-          inOrder = datesInOrder(this.startDate, this.endDate);
-          startDate = required(string.isoDate());
-          endDate = required(string.isoDate());
+          id = new IdentifierField();
+          inOrder = new DatesInOrder(this.startDate, this.endDate);
+          startDate = new DateField();
+          endDate = new DateField();
         }
         return EventModel.fields;
       },
@@ -268,11 +303,11 @@ test("a mistake in a model fails right away", async function (t) {
 });
 
 test("a field takes the strictest of its checks", function () {
-  const { fields } = model({
-    id: identifier(),
-    code: required(string.maxLength(10), string.maxLength(5)),
-    size: required(oneOf("S", "M", "L"), oneOf("M", "L", "XL")),
-  });
+  const { fields } = model(
+    identifier("id"),
+    required("code", string.maxLength(10), string.maxLength(5)),
+    required("size", oneOf("S", "M", "L"), oneOf("M", "L", "XL")),
+  );
   assert.equal(fields.code.maxLength, 5);
   assert.deepEqual(fields.size.values, ["M", "L"]);
 });
@@ -281,10 +316,10 @@ test("a check written as a plain function still runs", function () {
   const isEven = new Validator(function requireEven(value) {
     if (value % 2 !== 0) throw new ValidationError("Must be even");
   });
-  const SeatModel = model({
-    id: identifier(),
-    seats: required(type(Number), isEven),
-  });
+  const SeatModel = model(
+    identifier("id"),
+    required("seats", type(Number), isEven),
+  );
   assert.equal(SeatModel.fields.seats.custom, true);
   assert.deepEqual(problems(SeatModel, "create", { seats: 3 }), [
     "seats: Must be even",
@@ -293,7 +328,7 @@ test("a check written as a plain function still runs", function () {
 
 test("a class can build on another", function () {
   class SharedGoalModel extends ClassModel {
-    ownerCount = required(number.integer(), number.min(2));
+    ownerCount = new NumberField({ minimum: 2, decimalPlaces: 0 });
   }
   assert.ok(SharedGoalModel.fields.ownerCount);
   assert.equal(ClassModel.fields.ownerCount, undefined);

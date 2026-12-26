@@ -1,6 +1,6 @@
 import {
   Validator, ValidationError, RequiredError, WrongTypeValidationError,
-  schema, number,
+  schema, key, type, string, number, oneOf,
 } from "./schema.js";
 
 
@@ -11,13 +11,20 @@ import {
  */
 export function model(...parts) {
   const [ first ] = parts;
-  return isPlainObject(first) ?
-    new ModelDefinition(Object.entries(first), parts.slice(1).map(unnamed)) :
-    new ModelDefinition(
-      parts.filter(isKey).map(toEntry),
-      parts.filter((part) => !isKey(part)).map(unnamed),
-    );
+  if (isPlainObject(first)) return modelFromObject(first);
+  return new ModelDefinition(
+    parts.filter(isKey).map(toEntry),
+    parts.filter((part) => !isKey(part)).map(unnamed),
+  );
 };
+
+function modelFromObject({ fields = {}, rules = {}, ...others }) {
+  const [ unknown ] = Object.keys(others);
+  if (unknown) {
+    throw new TypeError(`A model has fields and rules, not ${unknown}.`);
+  }
+  return new ModelDefinition(Object.entries(fields), Object.entries(rules));
+}
 
 /** The same thing as `model()`, written as a class. */
 export class Model {
@@ -60,9 +67,15 @@ export class Model {
 
 
 // Labels, from Google's AIP-203. Each says what a caller can do with a field.
+// Every field is one of these: identifier(), required(), optional(), or
+// outputOnly(). In a model written as functions, the name comes first, as in
+// `outputOnly("createdOn", string.isoDate())`.
 
 /** The server chooses it, and it never changes. A whole number by default. */
 export function identifier(...checks) {
+  const [ first, ...rest ] = checks;
+  if (typeof first === "string") return key(first, identifier(...rest));
+  
   const hasChecks = checks.length > 0;
   const defaultChecks = [
     number.integer(),
@@ -74,17 +87,19 @@ export function identifier(...checks) {
 
 /** The caller sees it, but can't set it. */
 export function outputOnly(...checks) {
+  const [ first, ...rest ] = checks;
+  if (typeof first === "string") return key(first, outputOnly(...rest));
   return labeled("outputOnly", checks);
 };
 
-/** The caller sets it when creating the record, and can't change it later. */
-export function immutable(...checks) {
-  return labeled("immutable", checks);
+/** Added to a field that can be set in a create, and never changed later. */
+export function immutable() {
+  return labeled("immutable", []);
 };
 
-/** The caller can leave it out, and gets this value instead. */
-export function defaultsTo(defaultValue, ...checks) {
-  return labeled("defaultsTo", checks, { defaultValue });
+/** Added to an optional field that gets this value when it's left out. */
+export function defaultsTo(defaultValue) {
+  return labeled("defaultsTo", [], { defaultValue });
 };
 
 function labeled(label, checks, details = {}) {
@@ -93,29 +108,105 @@ function labeled(label, checks, details = {}) {
 }
 
 
+// The same fields, as classes. An app can extend one to make its own.
+
+export class Field extends Validator {
+  constructor(options = {}, ...checks) {
+    const {
+      identifier: isIdentifier = false,
+      outputOnly: isOutputOnly = false,
+      optional: isOptional = false,
+      immutable: isImmutable = false,
+      default: defaultValue,
+      ...others
+    } = options;
+    
+    const [ unknown ] = Object.keys(others);
+    if (unknown) throw new TypeError(`A field has no ${unknown} option.`);
+    
+    const hasDefault = defaultValue !== undefined;
+    const labels = [];
+    if (isIdentifier) labels.push({ label: "identifier" });
+    if (isOutputOnly) labels.push({ label: "outputOnly" });
+    if (isOptional || hasDefault) labels.push({ label: "optional" });
+    if (labels.length === 0) labels.push({ label: "required" });
+    if (isImmutable) labels.push({ label: "immutable" });
+    if (hasDefault) labels.push({ label: "defaultsTo", defaultValue });
+    
+    const FieldSchema = schema(...checks);
+    super(function checkField(value) {
+      const result = FieldSchema.validate(value);
+      if (result.valid) return result.value;
+      throw result.errors;
+    });
+    this.withFacts(...labels, ...FieldSchema.facts);
+  }
+};
+
+export class IdentifierField extends Field {
+  constructor(options = {}) {
+    super(
+      { identifier: true, ...options },
+      number.integer(),
+      number.positive(),
+      number.max(Number.MAX_SAFE_INTEGER),
+    );
+  }
+};
+
+export class TextField extends Field {
+  constructor({ minLength, maxLength, format, ...options } = {}) {
+    const checks = [string()];
+    if (minLength !== undefined) checks.push(string.minLength(minLength));
+    if (maxLength !== undefined) checks.push(string.maxLength(maxLength));
+    if (format === "url") checks.push(string.url());
+    if (format === "email") checks.push(string.email());
+    super(options, ...checks);
+  }
+};
+
+export class NumberField extends Field {
+  constructor({ minimum, maximum, decimalPlaces, ...options } = {}) {
+    const checks = [number.finite()];
+    if (minimum !== undefined) checks.push(number.min(minimum));
+    if (maximum !== undefined) checks.push(number.max(maximum));
+    if (decimalPlaces !== undefined) {
+      checks.push(number.decimalPlaces(decimalPlaces));
+    }
+    super(options, ...checks);
+  }
+};
+
+export class DateField extends Field {
+  constructor(options = {}) {
+    super(options, string.isoDate());
+  }
+};
+
+export class BooleanField extends Field {
+  constructor(options = {}) {
+    super(options, type(Boolean));
+  }
+};
+
+export class ChoiceField extends Field {
+  constructor({ choices, ...options }) {
+    super(options, oneOf(...choices));
+  }
+};
+
+
 // Rules between two fields. Each is data, so that a form or a database can
 // apply the same rule. A rule doesn't apply while either field is empty.
 
 /** The second date has to be later than the first. */
 export function datesInOrder(first, second) {
-  return new Rule({
-    first,
-    operator: "<",
-    second,
-    type: "date",
-    problem: "must be after",
-  });
+  return new DatesInOrder(first, second);
 };
 
 /** The second number has to be at least as large as the first. */
 export function increasingOrEqual(first, second) {
-  return new Rule({
-    first,
-    operator: "<=",
-    second,
-    type: "number",
-    problem: "must be at least",
-  });
+  return new IncreasingOrEqual(first, second);
 };
 
 export class Rule {
@@ -139,6 +230,30 @@ export class Rule {
   }
 };
 
+export class DatesInOrder extends Rule {
+  constructor(first, second) {
+    super({
+      first,
+      operator: "<",
+      second,
+      type: "date",
+      problem: "must be after",
+    });
+  }
+};
+
+export class IncreasingOrEqual extends Rule {
+  constructor(first, second) {
+    super({
+      first,
+      operator: "<=",
+      second,
+      type: "number",
+      problem: "must be at least",
+    });
+  }
+};
+
 
 export class UnexpectedFieldError extends ValidationError {
   name = "UnexpectedFieldError";
@@ -158,7 +273,9 @@ class ModelDefinition {
     rejectRepeats(fieldEntries.map(([ name ]) => name));
     
     this.fields = Object.freeze(Object.fromEntries(
-      fieldEntries.map(([ name, check ]) => [name, new Field(name, check)]),
+      fieldEntries.map(([ name, check ]) => {
+        return [name, new ModelField(name, check)];
+      }),
     ));
     this.rules = Object.freeze(ruleEntries.map(([ name, rule ]) => {
       return resolveRule(name, rule, this.fields);
@@ -232,7 +349,7 @@ class ModelDefinition {
 }
 
 
-class Field {
+class ModelField {
   #check;
   
   constructor(name, check) {
@@ -340,11 +457,10 @@ function checkMissing(field, operation, value) {
   const isLeftOutOfPatch =
     operation === "patch" && value === undefined && !field.is("identifier");
   if (isLeftOutOfPatch) return { value: undefined };
-  if (field.is("optional")) return { value: null };
-  
-  const setsEveryField = operation === "create" || operation === "update";
-  const getsDefault = field.is("defaultsTo") && setsEveryField;
-  if (getsDefault) return { value: field.defaultValue };
+  if (field.is("defaultsTo") && operation !== "output") {
+    return { value: field.defaultValue };
+  }
+  if (field.is("optional") && !field.is("defaultsTo")) return { value: null };
   
   return {
     errors: [
@@ -410,25 +526,35 @@ function typesIn({ type, values }) {
 }
 
 function requireClearLabels(field) {
-  const presence = ["required", "optional", "defaultsTo"].filter((label) => {
-    return field.is(label);
-  });
-  if (presence.length > 1) {
-    const list = presence.join("() and ");
-    throw new TypeError(`${field.name}: ${list}() can't both be true.`);
+  const kinds = ["identifier", "required", "optional", "outputOnly"]
+    .filter((label) => field.is(label));
+  if (kinds.length === 0) {
+    throw new TypeError(oneLine`
+      ${field.name}: say if it's an identifier(), required(), optional(), or
+      outputOnly().
+    `);
+  }
+  if (kinds.length > 1) {
+    const list = kinds.map((kind) => `${kind}()`).join(" and ");
+    throw new TypeError(`${field.name}: a field can't be both ${list}.`);
   }
   
-  const isSetByCaller = !field.is("identifier") && !field.is("outputOnly");
-  if (isSetByCaller && presence.length === 0) {
-    throw new TypeError(
-      `${field.name}: say if it's required(), optional(), or defaultsTo().`,
-    );
-  }
-  if (!isSetByCaller && field.is("immutable")) {
+  const [ kind ] = kinds;
+  const isSetByCaller = kind === "required" || kind === "optional";
+  if (field.is("immutable") && !isSetByCaller) {
     throw new TypeError(
       `${field.name}: immutable() is only for a field that the caller sets.`,
     );
   }
+  if (field.is("defaultsTo") && kind !== "optional") {
+    throw new TypeError(
+      `${field.name}: defaultsTo() is only for an optional() field.`,
+    );
+  }
+}
+
+function oneLine(strings, ...values) {
+  return String.raw({ raw: strings }, ...values).replace(/\s+/g, " ").trim();
 }
 
 

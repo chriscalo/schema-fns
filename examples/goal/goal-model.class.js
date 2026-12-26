@@ -1,21 +1,23 @@
-import { required, optional, string } from "#/schema.js";
 import {
-  Model, identifier, immutable, outputOnly, defaultsTo, datesInOrder,
-  increasingOrEqual,
+  Model, IdentifierField, TextField, DateField, DatesInOrder,
+  IncreasingOrEqual,
 } from "#/model.js";
-import { id, money } from "./checks.js";
+import { MoneyField, ReferenceField } from "./fields.js";
 
 export class GoalModel extends Model {
-  id = identifier();
-  accountID = required(immutable(), id());
-  name = required(string.maxLength(191));
-  startDate = required(string.isoDate());
-  startAmount = defaultsTo(0, money());
-  targetDate = required(string.isoDate());
-  targetAmount = required(money());
-  notes = optional(string.maxLength(1000));
-  createdOn = outputOnly(string.isoDate());
+  id = new IdentifierField();
+  accountID = new ReferenceField({ immutable: true });
+  name = new TextField({ maxLength: 191 });
+  startDate = new DateField();
+  startAmount = new MoneyField({ default: 0 });
+  targetDate = new DateField();
+  targetAmount = new MoneyField();
+  notes = new TextField({ maxLength: 1000, optional: true });
+  createdOn = new DateField({ outputOnly: true });
   
-  endsAfterItStarts = datesInOrder(this.startDate, this.targetDate);
-  targetCoversStart = increasingOrEqual(this.startAmount, this.targetAmount);
+  endsAfterItStarts = new DatesInOrder(this.startDate, this.targetDate);
+  targetCoversStart = new IncreasingOrEqual(
+    this.startAmount,
+    this.targetAmount,
+  );
 };

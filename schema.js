@@ -433,6 +433,9 @@ export function hasKey(key) {
 
 
 export function required(...functionsOrValidators) {
+  const [ first, ...rest ] = functionsOrValidators;
+  if (typeof first === "string") return key(first, required(...rest));
+  
   const Inner = schema(...functionsOrValidators);
   
   function sync(value) {
@@ -456,6 +459,9 @@ export function required(...functionsOrValidators) {
 }
 
 export function optional(...functionsOrValidators) {
+  const [ first, ...rest ] = functionsOrValidators;
+  if (typeof first === "string") return key(first, optional(...rest));
+  
   const Inner = schema(...functionsOrValidators);
   
   function sync(value) {
