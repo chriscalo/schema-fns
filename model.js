@@ -185,8 +185,9 @@ class ModelDefinition {
   schemaFor(operation) {
     requireOperation(operation);
     if (!this.#schemas.has(operation)) {
-      const check = (input) => checkInput(this, operation, input);
-      this.#schemas.set(operation, new Validator(check));
+      this.#schemas.set(operation, new Validator((input) => {
+        return checkInput(this, operation, input);
+      }));
     }
     return this.#schemas.get(operation);
   }
@@ -341,8 +342,8 @@ function checkMissing(field, operation, value) {
   if (isLeftOutOfPatch) return { value: undefined };
   if (field.is("optional")) return { value: null };
   
-  const getsDefault =
-    field.is("defaultsTo") && (operation === "create" || operation === "update");
+  const setsEveryField = operation === "create" || operation === "update";
+  const getsDefault = field.is("defaultsTo") && setsEveryField;
   if (getsDefault) return { value: field.defaultValue };
   
   return {
@@ -446,8 +447,8 @@ function resolveRule(name, rule, fields) {
       );
     }
   }
-  const { first, second } = rule;
-  return Object.freeze(new Rule({ ...rule, name: name ?? `${first}-${second}` }));
+  const defaultName = `${rule.first}-${rule.second}`;
+  return Object.freeze(new Rule({ ...rule, name: name ?? defaultName }));
 }
 
 
@@ -484,7 +485,7 @@ function nameOf(check, fieldEntries) {
   if (matches.length !== 1) {
     throw new TypeError(
       matches.length === 0 ?
-        "A rule uses a field that isn't in the class, or comes after the rule." :
+        "A rule uses a field that isn't in the class or comes after the rule." :
         "A rule uses a check that two fields share, so it's not clear which.",
     );
   }

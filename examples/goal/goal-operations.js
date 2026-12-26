@@ -1,6 +1,6 @@
 import { operation, validateWithSchema } from "./operation.js";
 
-/** Every operation on a goal. The model has the rules, and this has the steps. */
+/** Every operation on a goal. The rules are in the model. */
 export function createGoalOperations({ GoalModel, database, today }) {
   return {
     create: operation(

@@ -19,12 +19,23 @@ after(async function () {
   await database.close();
 });
 
+const largestAmount = 99_999_999_999_999.99;
 const day = fc.constantFrom(
   "1999-12-31", "2027-01-01", "2027-01-02", "2028-02-29", "9999-12-31",
 );
 const amount = fc.constantFrom(
-  -0.01, 0, 0.01, 19.99, 5000, 1e13, 99_999_999_999_999.99,
+  -0.01, 0, 0.01, 19.99, 5000, 1e13, largestAmount,
 );
+const validGoal = fc.record({
+  accountID: fc.constantFrom(1, Number.MAX_SAFE_INTEGER),
+  name: fc.constantFrom("Boat", " ", "x".repeat(191), "🚤"),
+  startDate: fc.constantFrom("1999-12-31", "2027-01-01"),
+  startAmount: fc.constantFrom(0, 0.01, 19.99),
+  targetDate: fc.constantFrom("2027-01-02", "2028-02-29", "9999-12-31"),
+  targetAmount: fc.constantFrom(19.99, 5000, largestAmount),
+  notes: fc.constantFrom(null, "Used", "x".repeat(1000)),
+  createdOn: day,
+}, { noNullPrototype: true });
 const anyGoal = fc.record({
   accountID: fc.constantFrom(-1, 0, 1, Number.MAX_SAFE_INTEGER),
   name: fc.oneof(
@@ -41,7 +52,7 @@ const anyGoal = fc.record({
 
 test("the model and the table agree", async function () {
   const counts = { valid: 0, invalid: 0 };
-  await fc.assert(fc.asyncProperty(anyGoal, async function (goal) {
+  await fc.assert(fc.asyncProperty(fc.oneof(anyGoal, validGoal), async function (goal) {
     const isValid = GoalModel.schemaFor("output").test({ ...goal, id: 1 });
     counts[isValid ? "valid" : "invalid"] += 1;
     

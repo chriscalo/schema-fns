@@ -12,25 +12,6 @@ const models = [FunctionsModel, ObjectModel, ClassModel];
 const runs = { numRuns: 2000 };
 
 const LARGEST_AMOUNT = 99_999_999_999_999.99;
-const isEmpty = (value) => [undefined, null, ""].includes(value);
-const isID = (value) => Number.isSafeInteger(value) && value > 0;
-const isText = (length) => (value) => {
-  return typeof value === "string" && value.length <= length;
-};
-const isMoney = (value) => {
-  return typeof value === "number" && value >= 0 && value <= LARGEST_AMOUNT &&
-    Number(value.toFixed(2)) === value;
-};
-const isDate = (value) => {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return false;
-  }
-  const [ year, month, day ] = value.split("-").map(Number);
-  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-  const days = [31, isLeap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-  return month >= 1 && month <= 12 && day >= 1 && day <= days[month - 1];
-};
-
 const checks = {
   id: isID,
   accountID: isID,
@@ -62,15 +43,6 @@ const byHand = {
     takes: names,
     needs: names.filter((name) => name !== "notes"),
   },
-};
-
-const dateBetween = (min, max) => fc.date({
-  min: new Date(min),
-  max: new Date(max),
-  noInvalidDate: true,
-}).map((date) => date.toISOString().slice(0, 10));
-const cents = (min, max) => {
-  return fc.integer({ min, max }).map((amount) => amount / 100);
 };
 
 const good = {
@@ -166,4 +138,46 @@ function resultByHand(input, operation) {
     else result[name] = name === "startAmount" ? 0 : null;
   }
   return result;
+}
+
+function isEmpty(value) {
+  return [undefined, null, ""].includes(value);
+}
+
+function isID(value) {
+  return Number.isSafeInteger(value) && value > 0;
+}
+
+function isText(length) {
+  return function isShortEnough(value) {
+    return typeof value === "string" && value.length <= length;
+  };
+}
+
+function isMoney(value) {
+  return typeof value === "number" && value >= 0 && value <= LARGEST_AMOUNT &&
+    Number(value.toFixed(2)) === value;
+}
+
+function isDate(value) {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const [ year, month, day ] = value.split("-").map(Number);
+  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const days = [31, isLeap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return month >= 1 && month <= 12 && day >= 1 && day <= days[month - 1];
+}
+
+function dateBetween(min, max) {
+  const dates = fc.date({
+    min: new Date(min),
+    max: new Date(max),
+    noInvalidDate: true,
+  });
+  return dates.map((date) => date.toISOString().slice(0, 10));
+}
+
+function cents(min, max) {
+  return fc.integer({ min, max }).map((amount) => amount / 100);
 }

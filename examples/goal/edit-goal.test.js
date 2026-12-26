@@ -50,7 +50,7 @@ test("each input gets its limits from the model", function () {
   assert.equal(attributes(form, "targetAmount").min, "0");
 });
 
-test("the form can be saved only once something has changed", async function () {
+test("the form saves only once something has changed", async function () {
   const { form } = open();
   const button = form.find("button").element;
   assert.equal(button.disabled, true);
@@ -60,7 +60,7 @@ test("the form can be saved only once something has changed", async function () 
   assert.equal(button.disabled, true);
 });
 
-test("a valid change is sent, with only what an update takes", async function () {
+test("a change is sent, with only what an update takes", async function () {
   const { form, sent } = open();
   await form.find("[name=targetAmount]").setValue("6000.50");
   await submit(form);

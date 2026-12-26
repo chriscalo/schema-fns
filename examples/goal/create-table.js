@@ -38,7 +38,9 @@ function column(field, dialect) {
   if (field.is("identifier")) return dialect.identity;
   const canBeEmpty = field.is("optional");
   const parts = [columnType(field), canBeEmpty ? "null" : "not null"];
-  if (field.is("defaultsTo")) parts.push(`default ${literal(field.defaultValue)}`);
+  if (field.is("defaultsTo")) {
+    parts.push(`default ${literal(field.defaultValue)}`);
+  }
   return parts.join(" ");
 }
 
