@@ -19,6 +19,8 @@ export const pages = {
   "models-as-classes.md": modelsPage("classes with field classes", "class"),
   "models-as-classes-with-functions.md":
     modelsPage("classes with field functions", "combined"),
+  "models-as-classes-that-extend.md":
+    modelsPage("classes that extend `model()`", "extends"),
   "kinds-of-field.md": kindsPage,
   "tables.md": tablesPage,
   "migrations.md": migrationsPage,

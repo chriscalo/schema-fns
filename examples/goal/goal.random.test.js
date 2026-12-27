@@ -8,8 +8,11 @@ import { Goal as FunctionsGoal } from "./goal.functions.js";
 import { Goal as ObjectGoal } from "./goal.object.js";
 import { Goal as ClassGoal } from "./goal.class.js";
 import { Goal as CombinedGoal } from "./goal.combined.js";
+import { Goal as ExtendingGoal } from "./goal.extends.js";
 
-const models = [FunctionsGoal, ObjectGoal, ClassGoal, CombinedGoal];
+const models = [
+  FunctionsGoal, ObjectGoal, ClassGoal, CombinedGoal, ExtendingGoal,
+];
 const runs = { numRuns: 2000 };
 
 const LARGEST_AMOUNT = 9_999_999_999_999.99;

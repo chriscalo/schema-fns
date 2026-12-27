@@ -4,6 +4,7 @@ import * as functions from "./models.functions.js";
 import * as object from "./models.object.js";
 import * as classes from "./models.class.js";
 import * as combined from "./models.combined.js";
+import * as extending from "./models.extends.js";
 
 const names = Object.keys(functions);
 const samples = {
@@ -43,11 +44,12 @@ test("every style have every model", function () {
   assert.deepEqual(Object.keys(object).sort(), names.toSorted());
   assert.deepEqual(Object.keys(classes).sort(), names.toSorted());
   assert.deepEqual(Object.keys(combined).sort(), names.toSorted());
+  assert.deepEqual(Object.keys(extending).sort(), names.toSorted());
 });
 
 for (const name of names) {
   test(`${name} is the same in every style`, function () {
-    const models = [functions, object, classes, combined]
+    const models = [functions, object, classes, combined, extending]
       .map((models) => models[name]);
     const [ first, ...others ] = models;
     for (const other of others) {

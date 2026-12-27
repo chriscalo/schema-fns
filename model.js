@@ -49,14 +49,23 @@ export class Model {
   }
   
   static from(record) {
+    if (partsGivenTo(this)) return new this(record);
     const { value } = definitionOf(this).schemaFor("record").assert(record);
     // This skips the constructor, which would put definitions in the fields.
     const made = Object.create(this.prototype);
     return Object.freeze(Object.assign(made, value));
   }
   
-  /** Only runs to read the definitions that a subclass has in its fields. */
-  constructor() {
+  /**
+   * Makes a record when the model's fields were given to model(). When they're
+   * written in the class itself, this only runs to read them.
+   */
+  constructor(record) {
+    if (partsGivenTo(new.target)) {
+      const recordSchema = definitionOf(new.target).schemaFor("record");
+      Object.freeze(Object.assign(this, recordSchema.assert(record).value));
+      return;
+    }
     const isReading = new.target === classToRead;
     classToRead = null;
     if (!isReading) {
@@ -103,7 +112,18 @@ export class Model {
 // set it, and it's good for one use.
 let classToRead = null;
 
+// The fields and rules that each call to model() was given
+const givenParts = new WeakMap();
+
+function partsGivenTo(ModelClass) {
+  if (ModelClass === Model || ModelClass === null) return undefined;
+  return givenParts.get(ModelClass) ??
+    partsGivenTo(Object.getPrototypeOf(ModelClass));
+}
+
 function readDefinitions(ModelClass) {
+  const parts = partsGivenTo(ModelClass);
+  if (parts) return Object.entries(parts);
   classToRead = ModelClass;
   return Object.entries(new ModelClass());
 }
@@ -123,8 +143,12 @@ function change(record, operation, input) {
 }
 
 /**
- * Makes a model without writing a class. Takes an object with `fields` and
- * `rules`, or a list made with field() and rule().
+ * Makes a model from an object with `fields` and `rules`, or from a list made
+ * with field() and rule(). A class can extend it, to add its own methods:
+ * 
+ *     class Goal extends model({ fields: { … }, rules: { … } }) {
+ *       get amountToSave() { … }
+ *     }
  */
 export function model(...parts) {
   const entries = isPlainObject(parts[0]) ?
@@ -139,12 +163,9 @@ export function model(...parts) {
     definitions[name] = value;
   }
   
-  return class extends Model {
-    constructor() {
-      super();
-      Object.assign(this, definitions);
-    }
-  };
+  const ModelClass = class extends Model {};
+  givenParts.set(ModelClass, definitions);
+  return ModelClass;
 };
 
 export function field(name, ...checks) {

@@ -11,13 +11,16 @@ import { Goal as FunctionsGoal } from "#/examples/goal/goal.functions.js";
 import { Goal as ObjectGoal } from "#/examples/goal/goal.object.js";
 import { Goal as ClassGoal } from "#/examples/goal/goal.class.js";
 import { Goal as CombinedGoal } from "#/examples/goal/goal.combined.js";
+import { Goal as ExtendingGoal } from "#/examples/goal/goal.extends.js";
 
 const styles = {
   "functions": FunctionsGoal,
   "an object": ObjectGoal,
   "a class": ClassGoal,
   "a class with function fields": CombinedGoal,
+  "a class that extends model()": ExtendingGoal,
 };
+const hasFieldsInClass = new Set([ClassGoal, CombinedGoal]);
 
 const newGoal = {
   accountID: "3",
@@ -206,7 +209,16 @@ for (const [ style, Goal ] of Object.entries(styles)) {
       assert.deepEqual({ ...saved }, goal);
     });
     
-    await t.test("can't be made with new", function () {
+    await t.test("can be made with new, or says how it's made", function () {
+      if (!hasFieldsInClass.has(Goal)) {
+        const saved = new Goal(goal);
+        assert.ok(saved instanceof Goal && saved instanceof Model);
+        assert.deepEqual({ ...saved }, goal);
+        assert.ok(Goal.from(goal).isSameRecord(saved));
+        assert.throws(() => new Goal({ ...goal, name: "" }));
+        assert.throws(() => new Goal({ ...goal, nmae: "Boat" }));
+        return;
+      }
       for (const values of [[goal], [], [{}], [Symbol("read definitions")]]) {
         assert.throws(() => new Goal(...values), /not new \w+\(record\)/);
         assert.throws(
@@ -473,6 +485,34 @@ test("a class that has a constructor still can't be made with new", () => {
       "Book records are made with Book.from(record), not new Book(record).",
   });
   assert.equal(Book.from({ id: "1" }).id, "1");
+});
+
+test("a class that extends model() works like any other class", function () {
+  class Book extends model({
+    fields: { id: identifier(digits()), name: text() },
+  }) {
+    #words = new Map();
+    
+    constructor(record) {
+      super({ ...record, name: record.name.trim() });
+    }
+    
+    countWords() {
+      const { name } = this;
+      if (!this.#words.has(name)) {
+        this.#words.set(name, name.split(" ").length);
+      }
+      return this.#words.get(name);
+    }
+  }
+  
+  const book = new Book({ id: "1", name: " Two boats " });
+  assert.equal(book.name, "Two boats");
+  assert.equal(book.countWords(), 2);
+  const changed = book.patch({ name: "One more boat" });
+  assert.ok(changed instanceof Book);
+  assert.equal(changed.countWords(), 3);
+  assert.equal(Book.name, "Book");
 });
 
 test("a class can have its own methods, which a change keeps", function () {

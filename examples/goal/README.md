@@ -4,6 +4,7 @@ A model describes a kind of thing once: its fields, what a caller can do with ea
 
 ## To read
 
+- [Two ways to write a class](../pages/two-ways-to-write-a-class.md)
 - [One model, four ways](../pages/one-model-four-ways.md)
 - [How a field class works](../pages/how-a-field-class-works.md)
 - [The table in each database](../pages/tables.md)
