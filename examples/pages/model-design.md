@@ -8,6 +8,24 @@ It's a proposal. [What's left to decide](#whats-left-to-decide) is at the end, a
 - [2. What happens inside](#2-what-happens-inside)
 - [3. Information and transformations](#3-information-and-transformations)
 
+## Three guarantees
+
+Everything here has to keep these true:
+
+1. **A valid record can always be saved.** Only something outside the record can stop it, such as a lost connection.
+2. **A row from the database can always become a record,** without an error.
+3. **A round trip loses nothing.** Saving a record and reading it back gives the same record.
+
+Checks are layers. A form can accept more than the model does, and the model can write a value differently than the database does. The layers don't have to be identical. Each one only has to accept everything that the next one hands it, in both directions.
+
+[Tests on real databases](../database/round-trips.test.js) try the values most likely to break a guarantee, such as an emoji, `-0`, and the largest whole number.
+
+Some things aren't covered yet:
+
+- **What only the database knows,** such as whether a name is already taken, or whether an account was just deleted. The record is valid, and saving it still fails. That has to be a clear error of its own.
+- **Checks that a database can't make,** such as whether text is a web address. The model never saves a wrong one, but other SQL could.
+- **Rules that get stricter.** Lowering a limit from 191 to 100 characters makes some saved rows wrong, so a migration has to deal with them first.
+
 ## 1. The developer's experience
 
 Five promises shape it:
