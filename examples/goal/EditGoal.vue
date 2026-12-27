@@ -26,7 +26,7 @@
 </template>
 
 <script setup>
-  import { Goal } from "./goal.combined.js";
+  import { Goal } from "./goal.js";
   import { useModelForm } from "./use-model-form.js";
   
   const props = defineProps({ goal: Object, save: Function });

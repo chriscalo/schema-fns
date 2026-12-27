@@ -4,9 +4,8 @@ A model describes a kind of thing once: its fields, what a caller can do with ea
 
 ## To read
 
-- [Two ways to write a class](../pages/two-ways-to-write-a-class.md)
-- [One model, four ways](../pages/one-model-four-ways.md)
-- [How a field class works](../pages/how-a-field-class-works.md)
+- [A goal model](../pages/goal-model.md)
+- [How a class of plain fields works](../pages/how-a-class-works.md)
 - [The table in each database](../pages/tables.md)
 - [Migrations, by example](../pages/migrations.md)
 - [Every Viaticus model](../viaticus/README.md)
@@ -14,7 +13,7 @@ A model describes a kind of thing once: its fields, what a caller can do with ea
 ## Using a model
 
 ```javascript
-const goal = Goal.from(record);
+const goal = new Goal(record);
 
 goal.patch({ targetAmount: 6000 });
 // another Goal, with one field changed

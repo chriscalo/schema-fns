@@ -4,8 +4,8 @@
 import { suite, test } from "node:test";
 import assert from "node:assert/strict";
 import * as fc from "fast-check";
-import { Goal } from "#/examples/goal/goal.combined.js";
-import * as models from "#/examples/viaticus/models.combined.js";
+import { Goal } from "#/examples/goal/goal.js";
+import * as models from "#/examples/viaticus/models.js";
 import { createTables, fromDatabase } from "#/tables.js";
 import { databases, insert } from "./test-databases.js";
 
@@ -66,7 +66,8 @@ for (const { engine, open } of databases) {
         const rows = await database.query(
           `select * from ${engine.quote("Goal")} order by id desc limit 1;`,
         );
-        const { id, ...found } = Goal.from(fromDatabase(Goal, rows[0]));
+        const record = new Goal(fromDatabase(Goal, rows[0]));
+        const { id, ...found } = JSON.parse(JSON.stringify(record));
         assert.deepEqual(found, goal);
       }), { numRuns: 1000 });
       

@@ -2,7 +2,7 @@
 
 Copied from [`model.js`](/model.js).
 
-## The `Model` class, and `model()`
+## The `Model` class, and how fields get their values
 
 ```javascript
 /**
@@ -18,8 +18,8 @@ Copied from [`model.js`](/model.js).
  *       inOrder = dateOrderRule("startDate", "targetDate");
  *     }
  * 
- * `Goal.from(record)` makes one record. It can't be made from a record that's
- * wrong, and it can't be changed afterward. A change makes another one.
+ * `new Goal(record)` makes one record, and is an error if anything's wrong. The
+ * record can be changed, so it's checked again each time it's handed off.
  */
 export class Model {
   static get createSchema() {
@@ -49,33 +49,17 @@ export class Model {
     return definitionOf(this).fieldsFor(operation);
   }
   
-  static from(record) {
-    if (partsGivenTo(this)) return new this(record);
-    const { value } = definitionOf(this).schemaFor("record").assert(record);
-    // This skips the constructor, which would put definitions in the fields.
-    const made = Object.create(this.prototype);
-    return Object.freeze(Object.assign(made, value));
-  }
-  
-  /**
-   * Makes a record when the model's fields were given to model(). When they're
-   * written in the class itself, this only runs to read them.
-   */
   constructor(record) {
-    if (partsGivenTo(new.target)) {
-      const recordSchema = definitionOf(new.target).schemaFor("record");
-      Object.freeze(Object.assign(this, recordSchema.assert(record).value));
+    if (classToRead === new.target) {
+      classToRead = null;
+      startReading();
       return;
     }
-    const isReading = new.target === classToRead;
-    classToRead = null;
-    if (!isReading) {
-      const model = new.target.name || "Model";
-      throw new TypeError(
-        `${model} records are made with ${model}.from(record), not ` +
-        `new ${model}(record).`,
-      );
-    }
+    const definition = definitionOf(new.target);
+    const { value } = definition.schemaFor("record").assert(record);
+    const parts = partsGivenTo(new.target);
+    if (parts) Object.assign(this, value);
+    else startFilling(new.target.name, definition.steps, value);
   }
   
   /** Returns a copy with every editable field replaced. */
@@ -102,6 +86,14 @@ export class Model {
     });
   }
   
+  /** What Node.js logs. Leaves out the rules, which have no value here. */
+  [Symbol.for("nodejs.util.inspect.custom")](depth, options, inspect) {
+    const { rules } = this.constructor.describe();
+    const shown = Object.entries(this).filter(([ name ]) => !(name in rules));
+    const { name } = this.constructor;
+    return `${name} ${inspect(Object.fromEntries(shown), options)}`;
+  }
+  
   /** Leaves out what never comes back, such as a password. */
   toJSON() {
     const names = definitionOf(this.constructor).fieldsFor("output");
@@ -109,9 +101,78 @@ export class Model {
   }
 };
 
-// The one class that may be constructed next. Nothing outside this file can
-// set it, and it's good for one use.
+// JavaScript runs a class's fields again for every `new Goal(record)`, right
+// after Model's constructor:
+// 
+//     name = title();
+// 
+// The first time, title() returns the definition of a title, and Model takes
+// note of it. Every time after that, title() returns this goal's name, so
+// `goal.name` is "Boat". The calls always come in the same order, which is how
+// each one is matched with its field.
+
 let classToRead = null;
+let current = null;
+
+// To notice `name = text`, without its parentheses
+const definers = new WeakSet();
+
+function startReading() {
+  current = { isReading: true, steps: [], outer: current };
+}
+
+function startFilling(modelName, steps, record) {
+  if (steps.length === 0) return;
+  // If one of the class's own fields throws, the rest never run. Making a
+  // record never waits for anything, so whatever is left by then is cleared.
+  if (current === null) queueMicrotask(() => { current = null; });
+  current = { modelName, steps, record, position: 0, outer: current };
+}
+
+/** Every function that defines a field or a rule makes it through this. */
+function define(definer, makeDefinition) {
+  if (current === null) return makeDefinition();
+  if (current.isReading) {
+    const definition = makeDefinition();
+    current.steps.push({ definer, definition });
+    return definition;
+  }
+  
+  const { modelName, steps, record, position } = current;
+  const step = steps[position];
+  if (step.definer !== definer) {
+    current = current.outer;
+    throw new TypeError(
+      `${modelName} has to define the same fields, in the same order, every ` +
+      "time.",
+    );
+  }
+  current.position += 1;
+  if (current.position === steps.length) current = current.outer;
+  if (step.name === undefined) return step.definition;
+  return step.isRule ? undefined : record[step.name];
+}
+
+function readModel(ModelClass) {
+  const parts = partsGivenTo(ModelClass);
+  if (parts) return { entries: Object.entries(parts), steps: [] };
+  
+  const outer = current;
+  classToRead = ModelClass;
+  try {
+    const entries = Object.entries(new ModelClass({}));
+    const steps = current.steps.map(({ definer, definition }) => {
+      const [ name ] =
+        entries.find(([ , value ]) => value === definition) ?? [];
+      const isRule = definition instanceof Rule;
+      return { definer, definition, name, isRule };
+    });
+    return { entries, steps };
+  } finally {
+    classToRead = null;
+    current = outer;
+  }
+}
 
 // The fields and rules that each call to model() was given
 const givenParts = new WeakMap();
@@ -122,15 +183,8 @@ function partsGivenTo(ModelClass) {
     partsGivenTo(Object.getPrototypeOf(ModelClass));
 }
 
-function readDefinitions(ModelClass) {
-  const parts = partsGivenTo(ModelClass);
-  if (parts) return Object.entries(parts);
-  classToRead = ModelClass;
-  return Object.entries(new ModelClass());
-}
-
 function change(record, operation, input) {
-  const { identifier, schemaFor } = definitionOf(record.constructor);
+  const { identifier, schemaFor, valuesIn } = definitionOf(record.constructor);
   const changes = schemaFor(operation).assert({
     [identifier]: record[identifier],
     ...input,
@@ -140,7 +194,7 @@ function change(record, operation, input) {
       `The input to ${operation}() is for a different record.`,
     );
   }
-  return record.constructor.from({ ...record, ...changes });
+  return new record.constructor({ ...valuesIn(record), ...changes });
 }
 
 /**
@@ -211,9 +265,12 @@ function entriesIn({ fields = {}, rules = {}, ...others }) {
  *     const title = kind(text(), maxLength(191));
  */
 export function kind(...checks) {
-  return function makeField(...more) {
-    return schema(...checks, ...more);
-  };
+  definers.add(defineField);
+  return defineField;
+  
+  function defineField(...more) {
+    return define(defineField, () => schema(...checks, ...more));
+  }
 };
 
 export const text = kind(string());
@@ -235,7 +292,7 @@ export const identifier = kind(attribute({ identifier: true }), string());
 export const reference = kind(string());
 
 export function choice(values, ...more) {
-  return schema(oneOf(...values), ...more);
+  return define(choice, () => schema(oneOf(...values), ...more));
 };
 ```
 
@@ -325,75 +382,6 @@ export function moreThan(limit) {
 };
 ```
 
-## Field classes
-
-```javascript
-// The same kinds of field, as classes
-
-/**
- * A field class lists its checks. A subclass adds to the ones that its parent
- * has, and so does whoever makes a field:
- * 
- *     class TitleField extends TextField {
- *       static checks = [maxLength(191)];
- *     }
- *     
- *     new TitleField(optional());
- */
-export class Field {
-  static checks = [];
-  
-  constructor(...checks) {
-    this.checks = [...checksOf(new.target), ...checks];
-  }
-};
-
-function checksOf(FieldClass) {
-  if (FieldClass === Field) return [];
-  const inherited = checksOf(Object.getPrototypeOf(FieldClass));
-  const added = Object.hasOwn(FieldClass, "checks") ? FieldClass.checks : [];
-  return [...inherited, ...added];
-}
-
-export class TextField extends Field {
-  static checks = [string()];
-};
-
-export class WebAddressField extends TextField {
-  static checks = [string.url()];
-};
-
-export class EmailAddressField extends TextField {
-  static checks = [string.email()];
-};
-
-export class NumberField extends Field {
-  static checks = [number.finite()];
-};
-
-export class ReferenceField extends Field {
-  static checks = [reference()];
-};
-
-export class IdentifierField extends Field {
-  static checks = [identifier()];
-};
-
-export class DateField extends Field {
-  static checks = [string.isoDate()];
-};
-
-export class BooleanField extends Field {
-  static checks = [type(Boolean)];
-};
-
-export class ChoiceField extends Field {
-  constructor(values, ...checks) {
-    super(oneOf(...values), ...checks);
-  }
-};
-```
-
 ## Rules between two fields
 
 ```javascript
@@ -451,11 +439,13 @@ export class ComparisonRule extends Rule {
 };
 
 export function dateOrderRule(first, second) {
-  return new DateOrderRule(first, second);
+  return define(dateOrderRule, () => new DateOrderRule(first, second));
 };
 
 export function comparisonRule(first, operator, second) {
-  return new ComparisonRule(first, operator, second);
+  return define(comparisonRule, () => {
+    return new ComparisonRule(first, operator, second);
+  });
 };
 ```
 
@@ -489,12 +479,16 @@ class Definition {
   #schemas = {};
   
   constructor(ModelClass) {
-    const definitions = readDefinitions(ModelClass);
+    const { entries, steps } = readModel(ModelClass);
+    this.steps = steps;
+    const definitions = entries.filter(([ name, value ]) => {
+      return isDefinition(name, value);
+    });
     const givenRules = definitions
       .filter(([ , value ]) => value instanceof Rule);
     const checks = definitions
       .filter(([ , value ]) => !(value instanceof Rule))
-      .map(([ name, value ]) => [name, toCheck(name, value)]);
+      .map(([ name, value ]) => [name, value]);
     for (const [ name ] of definitions) {
       if (name in ModelClass.prototype) {
         throw new TypeError(`${name}: every model already has that name.`);
@@ -523,6 +517,32 @@ class Definition {
     }
     this.identifier = identifiers[0];
     this.schemaFor = this.schemaFor.bind(this);
+    this.valuesIn = this.valuesIn.bind(this);
+    
+    // What else is on a record: its rules, which are undefined there, and
+    // anything that the class adds
+    this.otherNames = new Set(
+      entries.map(([ name ]) => name).filter((name) => !(name in fields)),
+    );
+  }
+  
+  // A record's own class put these there, so they aren't mistakes.
+  withoutOthers(input) {
+    if (!isPlainObject(input)) return input;
+    const isRecord = input instanceof Model;
+    return Object.fromEntries(
+      Object.entries(input).filter(([ name, value ]) => {
+        const isExpected = isRecord || value === undefined;
+        return !(isExpected && this.otherNames.has(name));
+      }),
+    );
+  }
+  
+  /** Only the fields of a record, without anything else that its class adds. */
+  valuesIn(record) {
+    const names = Object.keys(this.description.fields)
+      .filter((name) => record[name] !== undefined);
+    return Object.fromEntries(names.map((name) => [name, record[name]]));
   }
   
   fieldsFor(operation) {
@@ -534,7 +554,7 @@ class Definition {
   
   schemaFor(operation) {
     this.#schemas[operation] ??= new Validator((input) => {
-      return checkInput(this, operation, input);
+      return checkInput(this, operation, this.withoutOthers(input));
     });
     return this.#schemas[operation];
   }
@@ -544,15 +564,17 @@ class Definition {
 ## Checking the input to an operation
 
 ```javascript
-function toCheck(name, value) {
-  if (value instanceof Validator) return value;
-  if (value instanceof Field) {
-    const mistake = value.checks.find((check) => !(check instanceof Validator));
-    if (!mistake) return schema(...value.checks);
+// Anything else that a class sets, such as `isOpen = false`, is its own.
+function isDefinition(name, value) {
+  if (value instanceof Rule) return true;
+  if (value instanceof Validator) return true;
+  const isMistake = value === undefined || definers.has(value);
+  if (isMistake) {
+    throw new TypeError(
+      `${name}: this has to be a kind of field, such as text(), or a rule.`,
+    );
   }
-  throw new TypeError(
-    `${name}: this has to be a kind of field, such as text(), or a rule.`,
-  );
+  return false;
 }
 
 function checkInput({ checks, rules, description }, operation, input) {

@@ -1,6 +1,6 @@
-# Every Viaticus model, as classes with field functions
+# Every Viaticus model
 
-Copied from [`examples/viaticus/models.combined.js`](/examples/viaticus/models.combined.js).
+Copied from [`examples/viaticus/models.js`](/examples/viaticus/models.js).
 
 ## Account
 

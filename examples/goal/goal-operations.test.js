@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Goal } from "./goal.combined.js";
+import { Goal } from "./goal.js";
 import { createGoalOperations } from "./goal-operations.js";
 
 test("a goal, from its first save to its last change", async function () {

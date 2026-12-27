@@ -7,20 +7,14 @@ import { planMigration } from "#/migrations.js";
 import {
   createTables, describeTables, mysql, postgres, sqlite,
 } from "#/tables.js";
-import { Goal } from "./goal/goal.combined.js";
+import { Goal } from "./goal/goal.js";
 import * as changes from "./database/changes.js";
 
 const repository = new URL("../", import.meta.url);
 
 export const pages = {
-  "one-model-four-ways.md": goalPage,
-  "models-as-functions.md": modelsPage("functions", "functions"),
-  "models-as-objects.md": modelsPage("objects", "object"),
-  "models-as-classes.md": modelsPage("classes with field classes", "class"),
-  "models-as-classes-with-functions.md":
-    modelsPage("classes with field functions", "combined"),
-  "models-as-classes-that-extend.md":
-    modelsPage("classes that extend `model()`", "extends"),
+  "goal-model.md": goalPage,
+  "every-viaticus-model.md": modelsPage,
   "kinds-of-field.md": kindsPage,
   "tables.md": tablesPage,
   "migrations.md": migrationsPage,
@@ -51,55 +45,44 @@ if (isRunDirectly) {
 }
 
 async function goalPage() {
-  const styles = {
-    "Functions": "functions",
-    "Object": "object",
-    "Class with field classes": "class",
-    "Class with field functions": "combined",
-  };
-  const sections = [];
-  for (const [ title, file ] of Object.entries(styles)) {
-    const code = await readSource(`examples/goal/goal.${file}.js`);
-    sections.push(`## ${title}`, javascript(withoutImports(code)));
-  }
-  return page("One model, four ways", [
-    "All four make the same model. Imports are left out.",
-    ...sections,
-    "## Using it, whichever way it's written",
+  const path = "examples/goal/goal.js";
+  return page("A goal model", [
+    copiedFrom(path),
+    javascript(withoutImports(await readSource(path))),
+    "## Using it",
     javascript(`
-const { value } = Goal.createSchema.validate(input);
+const goal = new Goal(record); // an error if anything's wrong
 
-const goal = Goal.from(record);
-const changed = goal.patch({ targetAmount: 6000 });
+goal.name;                     // "Boat"
+goal.amountToSave;             // 5000
+goal.name = "Car";             // checked when it's handed off
 
-changed.isSameEntity(goal); // true
-changed.isSameRecord(goal); // false
-goal.targetAmount = 6000;   // an error: a record doesn't change
+goal.patch({ name: "Car" });   // another Goal, already checked
+
+Goal.createSchema.validate(input);
+Goal.updateSchema.validate(input);
+Goal.patchSchema.validate(input);
+Goal.outputSchema.validate(goal);
+
+createTables({ Goal }, postgres);
 `),
   ]);
 }
 
-function modelsPage(style, file) {
-  return async function makePage() {
-    const path = `examples/viaticus/models.${file}.js`;
-    const models = splitExports(await readSource(path));
-    return page(`Every Viaticus model, as ${style}`, [
-      copiedFrom(path),
-      ...models.flatMap(({ name, code }) => [`## ${name}`, javascript(code)]),
-    ]);
-  };
+async function modelsPage() {
+  const path = "examples/viaticus/models.js";
+  const models = splitExports(await readSource(path));
+  return page("Every Viaticus model", [
+    copiedFrom(path),
+    ...models.flatMap(({ name, code }) => [`## ${name}`, javascript(code)]),
+  ]);
 }
 
 async function kindsPage() {
-  const functions = "examples/viaticus/kinds.js";
-  const classes = "examples/viaticus/field-classes.js";
+  const path = "examples/viaticus/kinds.js";
   return page("The kinds of field that Viaticus models share", [
-    "## As functions",
-    copiedFrom(functions),
-    javascript(withoutImports(await readSource(functions))),
-    "## As classes",
-    copiedFrom(classes),
-    javascript(withoutImports(await readSource(classes))),
+    copiedFrom(path),
+    javascript(withoutImports(await readSource(path))),
   ]);
 }
 
@@ -202,11 +185,10 @@ async function modelPage() {
   const path = "model.js";
   const sections = (await readSource(path)).split("\n\n\n").slice(1);
   const titles = [
-    "The `Model` class, and `model()`",
+    "The `Model` class, and how fields get their values",
     "The kinds of field",
     "Attributes: what a caller can do with a field",
     "Checks",
-    "Field classes",
     "Rules between two fields",
     "Errors",
     "What a model's fields and rules turn into",

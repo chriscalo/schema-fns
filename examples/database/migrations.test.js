@@ -77,7 +77,7 @@ for (const { engine, open } of databases) {
       await database.run(migration.apply);
       await assertSameAsNew(database, open, engine, { Goal: after });
       const [ found ] = await readRows(database, engine, "Goal", after);
-      assert.deepEqual({ ...after.from(found) }, { ...row, size: 1 });
+      assert.deepEqual(plain(new after(found)), { ...row, size: 1 });
       await database.close();
     });
     
@@ -403,4 +403,8 @@ function plan(before, after, engine, answer = {}) {
     engine,
     ...answer,
   });
+}
+
+function plain(value) {
+  return JSON.parse(JSON.stringify(value));
 }

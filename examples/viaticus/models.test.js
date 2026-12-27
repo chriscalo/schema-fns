@@ -2,9 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as functions from "./models.functions.js";
 import * as object from "./models.object.js";
-import * as classes from "./models.class.js";
-import * as combined from "./models.combined.js";
-import * as extending from "./models.extends.js";
+import * as classes from "./models.js";
 
 const names = Object.keys(functions);
 const samples = {
@@ -43,13 +41,11 @@ test("every style have every model", function () {
   assert.equal(names.length, 10);
   assert.deepEqual(Object.keys(object).sort(), names.toSorted());
   assert.deepEqual(Object.keys(classes).sort(), names.toSorted());
-  assert.deepEqual(Object.keys(combined).sort(), names.toSorted());
-  assert.deepEqual(Object.keys(extending).sort(), names.toSorted());
 });
 
 for (const name of names) {
   test(`${name} is the same in every style`, function () {
-    const models = [functions, object, classes, combined, extending]
+    const models = [functions, object, classes]
       .map((models) => models[name]);
     const [ first, ...others ] = models;
     for (const other of others) {
@@ -95,7 +91,7 @@ test("text limits match the columns in the database", function () {
 });
 
 test("a password can be saved, and never comes back", function () {
-  const { User } = combined;
+  const { User } = classes;
   const user = {
     id: "1", username: "sam", firstName: "", lastName: "", email: "",
   };
@@ -107,7 +103,7 @@ test("a password can be saved, and never comes back", function () {
     false,
   );
   
-  const changed = User.from(user).patch({ password: "even longer" });
+  const changed = new User(user).patch({ password: "even longer" });
   assert.equal(changed.password, "even longer");
   assert.deepEqual(JSON.parse(JSON.stringify(changed)), user);
 });

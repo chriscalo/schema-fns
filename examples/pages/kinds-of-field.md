@@ -1,7 +1,5 @@
 # The kinds of field that Viaticus models share
 
-## As functions
-
 Copied from [`examples/viaticus/kinds.js`](/examples/viaticus/kinds.js).
 
 ```javascript
@@ -45,55 +43,4 @@ export const quantity = kind(
   moreThan(0),
   max(LARGEST_QUANTITY),
 );
-```
-
-## As classes
-
-Copied from [`examples/viaticus/field-classes.js`](/examples/viaticus/field-classes.js).
-
-```javascript
-// The kinds of field that Viaticus has, as classes. Each one adds its checks to
-// the ones that its parent has.
-
-export class TitleField extends TextField {
-  static checks = [minLength(1), maxLength(191)];
-};
-
-export class AccountNameField extends TextField {
-  static checks = [minLength(1), maxLength(50)];
-};
-
-export class CategoryNameField extends TextField {
-  static checks = [minLength(1), maxLength(50)];
-};
-
-export class TransactionTypeField extends ChoiceField {
-  constructor(...checks) {
-    super(["-", "+", "0"], ...checks);
-  }
-};
-
-/** A whole number of things, such as days. */
-export class CountField extends NumberField {
-  static checks = [decimalPlaces(0), min(0), max(LARGEST_WHOLE_NUMBER)];
-};
-
-/** An amount of money, positive or negative. */
-export class MoneyField extends NumberField {
-  static checks = [
-    decimalPlaces(2),
-    min(-LARGEST_AMOUNT),
-    max(LARGEST_AMOUNT),
-  ];
-};
-
-/** The transactions tables hold smaller amounts than the others. */
-export class TransactionAmountField extends MoneyField {
-  static checks = [min(-LARGEST_TRANSACTION), max(LARGEST_TRANSACTION)];
-};
-
-/** How many shares, which can be a fraction. */
-export class QuantityField extends NumberField {
-  static checks = [decimalPlaces(3), moreThan(0), max(LARGEST_QUANTITY)];
-};
 ```

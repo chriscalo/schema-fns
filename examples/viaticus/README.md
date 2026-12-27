@@ -20,12 +20,6 @@ The [tests](models.test.js) confirm that they all make the same ten models.
 export const title = kind(text(), minLength(1), maxLength(191));
 ```
 
-```javascript
-export class TitleField extends TextField {
-  static checks = [minLength(1), maxLength(191)];
-}
-```
-
 ## Almost the same
 
 A transaction has to have an account and an amount. A reminder has the same two fields, and can leave them out:
