@@ -110,6 +110,28 @@ A goal that's being created has no ID, because the database makes it. That isn't
 
 The data at rest in the database is always right, and a goal in the middle of being edited might not be. The check is at the line between them: `encode()` refuses a goal that has errors, and there's no way to skip it.
 
+### Knowing its own state
+
+An entity, such as a goal, can always say which state it's in: `goal.state`. This is a proposal.
+
+- **`empty`:** a new goal that nobody has changed. Its fields hold their defaults.
+- **`has errors`:** changed, and something's wrong. It may be what was typed, or something only the store knows, such as a name that's already taken.
+- **`ready`:** changed, with nothing wrong.
+- **`submitting`:** sent, with no reply yet.
+- **`unconfirmed`:** sent, and the reply never came. It may or may not have been saved. Sending the same submission again, with the same ID, finds out without saving it twice.
+- **`saved`:** the same as what the store last returned.
+- **`deleted`:** the store no longer has it.
+
+Creating and editing share all of these. They differ only in where they start, which is `empty` or `saved`.
+
+**The state is worked out, not set.** An entity keeps its values, the record it started from, and what was submitted. Everything else is a comparison between them, so the state can't contradict the values. Changing a name and then changing it back makes a goal `saved` again.
+
+**An ID doesn't show that something is saved,** because an app can make an ID before saving. What shows it is a record that came back from the store.
+
+**`saved` means the same as the last record that came back,** and not the same as what the store has now. Someone else may have changed it since. An update has to send which version it started from, so that the store can refuse it if there's a newer one.
+
+[A small version](../fields/entity-states.js) works, with [tests](../fields/entity-states.test.js). It doesn't handle newer versions yet.
+
 ### Checking input
 
 Input from a form or an API isn't a goal yet. Each operation has its own schema:
