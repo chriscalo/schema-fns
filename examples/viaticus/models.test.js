@@ -95,7 +95,7 @@ test("text limits match the columns in the database", function () {
 test("a password can be saved, and never comes back", function () {
   const { User } = combined;
   const user = {
-    id: "1", username: "sam", firstName: null, lastName: null, email: null,
+    id: "1", username: "sam", firstName: "", lastName: "", email: "",
   };
   const input = User.createSchema.assert(samples.User).value;
   assert.equal(input.password, "long enough");
@@ -112,11 +112,10 @@ test("a password can be saved, and never comes back", function () {
 
 test("what differs between a transaction and a reminder", function () {
   const { Transaction, Reminder } = functions;
-  for (const name of ["account", "amount"]) {
-    const { optional, ...same } = Reminder.describe().fields[name];
-    assert.equal(optional, true);
-    assert.deepEqual(same, Transaction.describe().fields[name]);
-  }
+  const { account, amount } = Transaction.describe().fields;
+  const { fields } = Reminder.describe();
+  assert.deepEqual(fields.account, { ...account, default: "" });
+  assert.deepEqual(fields.amount, { ...amount, optional: true });
 });
 
 // The sample with each field changed to each bad value, one at a time.

@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import * as fc from "fast-check";
 import {
   model, identifier, reference, uuid, digits, text, date, boolean, choice,
-  optional, defaultsTo, maxLength, min, max, moreThan, decimal, decimalPlaces,
-  dateOrderRule,
+  optional, defaultsTo, minLength, maxLength, min, max, moreThan, decimal,
+  decimalPlaces, dateOrderRule,
 } from "#/model.js";
 import {
   createTables, describeTables, fromDatabase, mysql, postgres,
@@ -82,7 +82,7 @@ for (const { engine, open } of databases) {
     });
     
     test("never gives a deleted row's ID to a new one", async function () {
-      const { before, after } = changes.addOptionalField;
+      const { before, after } = changes.addTextField;
       const database = await open();
       await database.run(createTables({ Goal: before }, engine));
       for (const name of ["Boat", "Roof"]) {
@@ -238,6 +238,8 @@ const kinds = {
   title: () => title(),
   shortTitle: () => title(maxLength(20)),
   notes: () => text(optional()),
+  empty: () => text(maxLength(50), defaultsTo("")),
+  longEmpty: () => text(minLength(2), defaultsTo("")),
   quoted: () => text(maxLength(50), defaultsTo("it's a \\ slash")),
 };
 const numbers = {

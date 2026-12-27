@@ -12,8 +12,8 @@ export const Account = model({
     name: title(),
     include: boolean(outputOnly()),
     type: choice(["ASSET", "LIABILITY"]),
-    institutionID: text(maxLength(32), optional()),
-    websiteLink: webAddress(maxLength(2048), optional()),
+    institutionID: text(maxLength(32), defaultsTo("")),
+    websiteLink: webAddress(maxLength(2048), defaultsTo("")),
   },
 });
 ```
@@ -76,7 +76,7 @@ export const Holding = model({
   fields: {
     id: identifier(digits()),
     investmentID: reference(digits(), immutable()),
-    symbol: text(maxLength(8)),
+    symbol: text(minLength(1), maxLength(8)),
     acquisitionDate: date(outputOnly(), optional()),
     acquisitionPrice: money(),
     quantity: quantity(),
@@ -96,7 +96,7 @@ export const Transaction = model({
     account: accountName(),
     amount: transactionAmount(),
     type: transactionType(optional()),
-    category: categoryName(optional()),
+    category: categoryName(defaultsTo("")),
     bankID: text(maxLength(128), outputOnly(), optional()),
   },
 });
@@ -113,7 +113,7 @@ export const ImportedTransaction = model({
     description: title(),
     account: accountName(),
     amount: transactionAmount(),
-    bankID: text(maxLength(128)),
+    bankID: text(minLength(1), maxLength(128)),
   },
 });
 ```
@@ -126,13 +126,13 @@ export const Reminder = model({
     id: identifier(digits()),
     userID: reference(digits(), outputOnly()),
     description: title(),
-    account: accountName(optional()),
+    account: accountName(defaultsTo("")),
     amount: transactionAmount(optional()),
     type: transactionType(optional()),
-    category: categoryName(optional()),
+    category: categoryName(defaultsTo("")),
     startDate: date(),
     monthsBetween: count(max(24)),
-    link: webAddress(maxLength(50), optional()),
+    link: webAddress(maxLength(50), defaultsTo("")),
   },
 });
 ```
@@ -160,9 +160,9 @@ export const User = model({
     id: identifier(digits()),
     username: text(minLength(3), maxLength(20)),
     password: text(minLength(8), maxLength(128), inputOnly()),
-    firstName: text(maxLength(20), optional()),
-    lastName: text(maxLength(20), optional()),
-    email: emailAddress(maxLength(50), optional()),
+    firstName: text(maxLength(20), defaultsTo("")),
+    lastName: text(maxLength(20), defaultsTo("")),
+    email: emailAddress(maxLength(50), defaultsTo("")),
   },
 });
 ```

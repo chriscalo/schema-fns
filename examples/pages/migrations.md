@@ -15,7 +15,7 @@ migrations/
 
 When the models can't say what to do with saved data, it stops and asks. The answer goes in the migration.
 
-## Add an optional field
+## Add text that can be left empty
 
 ```javascript
 before: model({
@@ -25,7 +25,7 @@ after: model({
   fields: {
     id: identifier(digits()),
     name: title(),
-    notes: text(maxLength(1000), optional()),
+    notes: text(maxLength(1000), defaultsTo("")),
   },
 }),
 ```
@@ -36,10 +36,7 @@ To apply it:
 begin;
 
 alter table "Goal"
-  add column "notes" varchar(1000) null;
-
-alter table "Goal"
-  add constraint "Goal_notes_check" check (char_length("notes") >= 1);
+  add column "notes" varchar(1000) not null default '';
 
 commit;
 ```
@@ -50,10 +47,44 @@ To undo it:
 begin;
 
 alter table "Goal"
-  drop constraint "Goal_notes_check";
+  drop column "notes";
+
+commit;
+```
+
+## Add a field that can be null
+
+```javascript
+before: model({
+  fields: { id: identifier(digits()), name: title() },
+}),
+after: model({
+  fields: {
+    id: identifier(digits()),
+    name: title(),
+    finishedOn: date(optional()),
+  },
+}),
+```
+
+To apply it:
+
+```sql
+begin;
 
 alter table "Goal"
-  drop column "notes";
+  add column "finishedOn" date null;
+
+commit;
+```
+
+To undo it:
+
+```sql
+begin;
+
+alter table "Goal"
+  drop column "finishedOn";
 
 commit;
 ```

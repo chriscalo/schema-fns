@@ -27,7 +27,8 @@ export const pages = {
 
 // The order that the page shows them in
 const changeTitles = {
-  addOptionalField: "Add an optional field",
+  addTextField: "Add text that can be left empty",
+  addOptionalField: "Add a field that can be null",
   addRequiredField: "Add a required field",
   addFieldWithDefault: "Add a field with a default",
   renameField: "Rename a field",

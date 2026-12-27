@@ -42,7 +42,7 @@ const byHand = {
   },
   output: {
     takes: names,
-    needs: names.filter((name) => name !== "notes"),
+    needs: names,
   },
 };
 
@@ -112,16 +112,16 @@ function trim(input, operation) {
 function isValidByHand(input, operation) {
   const { takes, needs } = byHand[operation];
   if (Object.keys(input).some((name) => !takes.includes(name))) return false;
-  if (needs.some((name) => isEmpty(input[name]))) return false;
+  if (needs.some((name) => isEmpty(name, input[name]))) return false;
   for (const name of takes) {
-    if (!isEmpty(input[name]) && !checks[name](input[name])) return false;
+    if (!isEmpty(name, input[name]) && !checks[name](input[name])) return false;
   }
   if (operation === "patch") {
     const given = takes.filter((name) => input[name] !== undefined);
     if (given.length < 2) return false;
     const isCleared = given.some((name) => {
       const isOptional = name === "notes" || name === "startAmount";
-      return !isOptional && isEmpty(input[name]);
+      return !isOptional && isEmpty(name, input[name]);
     });
     if (isCleared) return false;
   }
@@ -137,14 +137,15 @@ function resultByHand(input, operation) {
   for (const name of byHand[operation].takes) {
     const value = input[name];
     if (operation === "patch" && value === undefined) continue;
-    if (!isEmpty(value)) result[name] = value;
-    else result[name] = name === "startAmount" ? 0 : null;
+    if (!isEmpty(name, value)) result[name] = value;
+    else result[name] = name === "startAmount" ? 0 : "";
   }
   return result;
 }
 
-function isEmpty(value) {
-  return [undefined, null, ""].includes(value);
+function isEmpty(name, value) {
+  if (value === "") return name !== "notes";
+  return value === undefined || value === null;
 }
 
 function isID(value) {

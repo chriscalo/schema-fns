@@ -310,22 +310,31 @@ function writeForPostgres(change) {
     if (column.identifier) return [];
     const alter = `alter column ${quote(to)}`;
     const type = columnType(to, column, engine);
+    const oldType = columnType(from, oldColumn, engine);
     const changes = [];
-    if (columnType(from, oldColumn, engine) !== type) {
+    if (oldType !== type) {
       changes.push(`${alter} type ${type}`);
     }
     if (Boolean(oldColumn.optional) !== Boolean(column.optional)) {
       changes.push(`${alter} ${column.optional ? "drop" : "set"} not null`);
     }
-    if (oldColumn.default !== column.default) {
+    // Postgres keeps the default written as the old type, so it's set again.
+    const isRewritten = nameOfType(oldType) !== nameOfType(type) &&
+      column.default !== undefined;
+    if (oldColumn.default !== column.default || isRewritten) {
       changes.push(
         column.default === undefined ?
           `${alter} drop default` :
-          `${alter} set default ${engine.literal(column.default)}`,
+          `${alter} set default ${engine.defaultValue(column)}`,
       );
     }
     return changes;
   }
+}
+
+// `varchar(20)` and `varchar(50)` are the same type, with different limits.
+function nameOfType(type) {
+  return type.split("(")[0];
 }
 
 function writeForMySQL(change) {
@@ -488,7 +497,11 @@ function writeRowsToFix(change) {
     for (const [ limit, describe ] of Object.entries(limits)) {
       if (!isTighter(limit, oldColumn[limit], column[limit])) continue;
       const [ problem, condition ] = describe(name, column[limit], engine);
-      found.push([`${label} ${problem}`, condition]);
+      const isEmptyAllowed = limit === "minLength" && column.default === "";
+      found.push([
+        `${label} ${problem}`,
+        isEmptyAllowed ? `${condition} and ${name} <> ''` : condition,
+      ]);
     }
     return found;
   }

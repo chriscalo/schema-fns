@@ -17,8 +17,8 @@ export const Account = model(
   field("name", title()),
   field("include", boolean(), outputOnly()),
   field("type", choice(["ASSET", "LIABILITY"])),
-  field("institutionID", text(), maxLength(32), optional()),
-  field("websiteLink", webAddress(), maxLength(2048), optional()),
+  field("institutionID", text(), maxLength(32), defaultsTo("")),
+  field("websiteLink", webAddress(), maxLength(2048), defaultsTo("")),
 );
 
 export const Expense = model(
@@ -58,7 +58,7 @@ export const Investment = model(
 export const Holding = model(
   field("id", identifier(digits())),
   field("investmentID", reference(), digits(), immutable()),
-  field("symbol", text(), maxLength(8)),
+  field("symbol", text(), minLength(1), maxLength(8)),
   field("acquisitionDate", date(), outputOnly(), optional()),
   field("acquisitionPrice", money()),
   field("quantity", quantity()),
@@ -72,7 +72,7 @@ export const Transaction = model(
   field("account", accountName()),
   field("amount", transactionAmount()),
   field("type", transactionType(), optional()),
-  field("category", categoryName(), optional()),
+  field("category", categoryName(), defaultsTo("")),
   field("bankID", text(), maxLength(128), outputOnly(), optional()),
 );
 
@@ -83,20 +83,20 @@ export const ImportedTransaction = model(
   field("description", title()),
   field("account", accountName()),
   field("amount", transactionAmount()),
-  field("bankID", text(), maxLength(128)),
+  field("bankID", text(), minLength(1), maxLength(128)),
 );
 
 export const Reminder = model(
   field("id", identifier(digits())),
   field("userID", reference(), digits(), outputOnly()),
   field("description", title()),
-  field("account", accountName(), optional()),
+  field("account", accountName(), defaultsTo("")),
   field("amount", transactionAmount(), optional()),
   field("type", transactionType(), optional()),
-  field("category", categoryName(), optional()),
+  field("category", categoryName(), defaultsTo("")),
   field("startDate", date()),
   field("monthsBetween", count(), max(24)),
-  field("link", webAddress(), maxLength(50), optional()),
+  field("link", webAddress(), maxLength(50), defaultsTo("")),
 );
 
 export const Task = model(
@@ -112,7 +112,7 @@ export const User = model(
   field("id", identifier(digits())),
   field("username", text(), minLength(3), maxLength(20)),
   field("password", text(), minLength(8), maxLength(128), inputOnly()),
-  field("firstName", text(), maxLength(20), optional()),
-  field("lastName", text(), maxLength(20), optional()),
-  field("email", emailAddress(), maxLength(50), optional()),
+  field("firstName", text(), maxLength(20), defaultsTo("")),
+  field("lastName", text(), maxLength(20), defaultsTo("")),
+  field("email", emailAddress(), maxLength(50), defaultsTo("")),
 );

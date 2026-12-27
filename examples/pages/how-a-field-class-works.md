@@ -72,7 +72,12 @@ export class EvenNumberField extends NumberField {
 - **IDs:** `digits()`, for one that a database counts up, or `uuid()`, for one that the app makes
 - **Numbers:** `min(n)`, `max(n)`, `moreThan(n)`, `decimalPlaces(n)`
 
-A field is required unless it says `optional()` or `defaultsTo()`.
+A field is required unless it says one of these:
+
+- `defaultsTo("")` for text that can be left empty. Leaving it out, `undefined`, `null`, and `""` all save an empty string.
+- `optional()` for a field that can be `null`, when `null` means something, such as a goal that isn't finished yet.
+
+`minLength(1)` is what stops required text from being empty.
 
 ## What happens with it
 

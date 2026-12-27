@@ -13,7 +13,7 @@ export const Goal = model(
   field("startAmount", money(), min(0), defaultsTo(0)),
   field("targetDate", date()),
   field("targetAmount", money(), min(0)),
-  field("notes", text(), maxLength(1000), optional()),
+  field("notes", text(), maxLength(1000), defaultsTo("")),
   field("createdOn", date(), outputOnly()),
   
   rule("endsAfterItStarts", dateOrderRule("startDate", "targetDate")),
@@ -36,7 +36,7 @@ export const Goal = model({
     startAmount: money(min(0), defaultsTo(0)),
     targetDate: date(),
     targetAmount: money(min(0)),
-    notes: text(maxLength(1000), optional()),
+    notes: text(maxLength(1000), defaultsTo("")),
     createdOn: date(outputOnly()),
   },
   
@@ -58,7 +58,7 @@ export class Goal extends Model {
   startAmount = new MoneyField(min(0), defaultsTo(0));
   targetDate = new DateField();
   targetAmount = new MoneyField(min(0));
-  notes = new TextField(maxLength(1000), optional());
+  notes = new TextField(maxLength(1000), defaultsTo(""));
   createdOn = new DateField(outputOnly());
   
   endsAfterItStarts = new DateOrderRule("startDate", "targetDate");
@@ -81,7 +81,7 @@ export class Goal extends Model {
   startAmount = money(min(0), defaultsTo(0));
   targetDate = date();
   targetAmount = money(min(0));
-  notes = text(maxLength(1000), optional());
+  notes = text(maxLength(1000), defaultsTo(""));
   createdOn = date(outputOnly());
   
   endsAfterItStarts = dateOrderRule("startDate", "targetDate");

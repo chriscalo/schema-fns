@@ -2,7 +2,7 @@
 // the ones that its parent has.
 
 import {
-  TextField, NumberField, ChoiceField, maxLength, min, max, moreThan,
+  TextField, NumberField, ChoiceField, minLength, maxLength, min, max, moreThan,
   decimalPlaces,
 } from "#/model.js";
 import {
@@ -10,15 +10,15 @@ import {
 } from "./kinds.js";
 
 export class TitleField extends TextField {
-  static checks = [maxLength(191)];
+  static checks = [minLength(1), maxLength(191)];
 };
 
 export class AccountNameField extends TextField {
-  static checks = [maxLength(50)];
+  static checks = [minLength(1), maxLength(50)];
 };
 
 export class CategoryNameField extends TextField {
-  static checks = [maxLength(50)];
+  static checks = [minLength(1), maxLength(50)];
 };
 
 export class TransactionTypeField extends ChoiceField {

@@ -8,7 +8,7 @@ import {
 import { fromField } from "#/migrations.js";
 import { count, money, title } from "#/examples/viaticus/kinds.js";
 
-export const addOptionalField = {
+export const addTextField = {
   before: model({
     fields: { id: identifier(digits()), name: title() },
   }),
@@ -16,11 +16,11 @@ export const addOptionalField = {
     fields: {
       id: identifier(digits()),
       name: title(),
-      notes: text(maxLength(1000), optional()),
+      notes: text(maxLength(1000), defaultsTo("")),
     },
   }),
   rows: [{ name: "Boat" }],
-  expected: [{ name: "Boat", notes: null }],
+  expected: [{ name: "Boat", notes: "" }],
 };
 
 export const addRequiredField = {
@@ -37,6 +37,21 @@ export const addRequiredField = {
   answer: { fill: { "Goal.priority": 3 } },
   rows: [{ name: "Boat" }, { name: "Roof" }],
   expected: [{ name: "Boat", priority: 3 }, { name: "Roof", priority: 3 }],
+};
+
+export const addOptionalField = {
+  before: model({
+    fields: { id: identifier(digits()), name: title() },
+  }),
+  after: model({
+    fields: {
+      id: identifier(digits()),
+      name: title(),
+      finishedOn: date(optional()),
+    },
+  }),
+  rows: [{ name: "Boat" }],
+  expected: [{ name: "Boat", finishedOn: null }],
 };
 
 export const addFieldWithDefault = {

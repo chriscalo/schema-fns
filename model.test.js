@@ -43,7 +43,7 @@ for (const [ style, Goal ] of Object.entries(styles)) {
       assert.deepEqual(Goal.createSchema.assert(newGoal).value, {
         ...newGoal,
         startAmount: 0,
-        notes: null,
+        notes: "",
       });
     });
     
@@ -71,7 +71,7 @@ for (const [ style, Goal ] of Object.entries(styles)) {
       assert.deepEqual(plain(updated), {
         ...goal,
         name: "Car",
-        notes: null,
+        notes: "",
         startAmount: 0,
       });
     });
@@ -104,8 +104,20 @@ for (const [ style, Goal ] of Object.entries(styles)) {
       assert.deepEqual(goal, before);
     });
     
-    await t.test("clears an optional field in a patch", function () {
-      assert.equal(Goal.from(goal).patch({ id, notes: null }).notes, null);
+    await t.test("saves the same empty text however it's sent", function () {
+      const { notes, ...rest } = goal;
+      const { notes: sameNotes, ...input } = editable;
+      const saved = Goal.from(goal);
+      for (const empty of [{}, ...[undefined, null, ""].map((value) => {
+        return { notes: value };
+      })]) {
+        const created = Goal.createSchema.assert({ ...newGoal, ...empty });
+        assert.equal(created.value.notes, "");
+        assert.equal(Goal.from({ ...rest, ...empty }).notes, "");
+        assert.equal(saved.update({ ...input, ...empty }).notes, "");
+      }
+      assert.equal(saved.patch({ notes: null }).notes, "");
+      assert.equal(saved.patch({ notes: "" }).notes, "");
     });
     
     await t.test("goes back to the default when it's cleared", function () {
@@ -413,6 +425,25 @@ test("a model says what its IDs look like", function () {
     for (const value of good) assert.equal(Book.from({ id: value }).id, value);
     for (const value of bad) assert.throws(() => Book.from({ id: value }));
   }
+});
+
+test("empty text is missing only where it isn't allowed", function () {
+  const Book = model({
+    fields: {
+      id: identifier(digits()),
+      name: text(minLength(1)),
+      summary: text(),
+      finishedOn: date(optional()),
+    },
+  });
+  const book = { name: "Boats", summary: "", finishedOn: "" };
+  assert.deepEqual(Book.createSchema.assert(book).value, {
+    name: "Boats", summary: "", finishedOn: null,
+  });
+  assert.deepEqual(problems(Book, "create", { name: "", summary: null }), [
+    "name: name is required",
+    "summary: summary is required",
+  ]);
 });
 
 test("a field can be called name or description", function () {

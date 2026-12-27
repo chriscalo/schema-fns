@@ -375,7 +375,7 @@ export class Rule {
   isMetBy(record) {
     const first = record[this.first];
     const second = record[this.second];
-    if (isMissing(first) || isMissing(second)) return true;
+    if (isEmpty(first) || isEmpty(second)) return true;
     return comparisons[this.operator](first, second);
   }
   
@@ -524,9 +524,9 @@ function checkInput({ checks, rules, description }, operation, input) {
   for (const [ name, field ] of Object.entries(fields)) {
     if (reasonNotAllowed(field, operation)) continue;
     const value = Object.hasOwn(input, name) ? input[name] : undefined;
-    const result = isMissing(value) ?
+    const result = isMissing(value, field) ?
       checkMissing(name, field, operation, value) :
-      checkValue(name, checks[name], value);
+      checkValue(name, checks[name], value, field);
     if (result.errors) {
       errors.push(...result.errors);
     } else if (result.value !== undefined) {
@@ -576,7 +576,8 @@ function reasonNotAllowed(field, operation) {
   return field.immutable ? "can't be changed" : null;
 }
 
-function checkValue(name, check, value) {
+function checkValue(name, check, value, field) {
+  if (value === "" && field.default === "") return { value };
   const result = check.validate(value);
   if (result.valid) return { value: result.value };
   for (const error of result.errors) {
@@ -592,8 +593,9 @@ function checkMissing(name, field, operation, value) {
   const isUnseen = operation === "record" && field.inputOnly;
   if (isLeftOutOfPatch || isUnseen) return { value: undefined };
   
-  const isInput = operation !== "output" && operation !== "record";
-  if (field.default !== undefined && isInput) return { value: field.default };
+  // What an operation returns has already been saved, so nothing's filled in.
+  const canFillIn = field.default !== undefined && operation !== "output";
+  if (canFillIn) return { value: field.default };
   if (field.default === undefined && field.optional) return { value: null };
   
   return {
@@ -637,7 +639,9 @@ function describeField(name, check) {
   }
   
   requireSensible(name, description);
-  if (description.default !== undefined) check.assert(description.default);
+  const { default: defaultValue } = description;
+  const isEmptyText = defaultValue === "" && isText(description);
+  if (defaultValue !== undefined && !isEmptyText) check.assert(defaultValue);
   return description;
 }
 
@@ -696,9 +700,22 @@ function describeRule(name, rule, fields) {
 }
 
 
-// The same values that optional() lets through
-function isMissing(value) {
+function isEmpty(value) {
   return value === undefined || value === null || value === "";
+}
+
+// A form sends an empty string for an empty input. That's a real value for a
+// field that allows empty text. For any other, such as a date, it's missing.
+function isMissing(value, field) {
+  if (value !== "") return isEmpty(value);
+  if (field.default === "") return false;
+  const { minLength = 0, format, identifier } = field;
+  return !isText(field) || format || identifier || minLength > 0;
+}
+
+// Text that a person writes, and not an ID or one of a list of choices
+function isText({ type, digits, uuid, values }) {
+  return type === "text" && !digits && !uuid && !values;
 }
 
 function isPlainObject(value) {
@@ -711,8 +728,8 @@ function isPlainObject(value) {
 }
 
 function isSameValue(value, other) {
-  if (isMissing(value) || isMissing(other)) {
-    return isMissing(value) && isMissing(other);
+  if (value === null || value === undefined) {
+    return other === null || other === undefined;
   }
   return value === other || JSON.stringify(value) === JSON.stringify(other);
 }

@@ -21,7 +21,7 @@ const validGoal = {
   startAmount: fc.constantFrom(0, 0.01, 19.99),
   targetDate: fc.constantFrom("2027-01-02", "2028-02-29", "9999-12-31"),
   targetAmount: fc.constantFrom(19.99, 5000, largestAmount),
-  notes: fc.constantFrom(null, "Used", "x".repeat(1000)),
+  notes: fc.constantFrom("", "Used", "x".repeat(1000)),
   createdOn: day,
 };
 const anyGoal = {

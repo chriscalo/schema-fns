@@ -100,7 +100,7 @@ export function columnDefinition(name, column, engine) {
     column.optional ? "null" : "not null",
   ];
   if (column.default !== undefined) {
-    parts.push(`default ${engine.literal(column.default)}`);
+    parts.push(`default ${engine.defaultValue(column)}`);
   }
   return parts.join(" ");
 };
@@ -162,10 +162,15 @@ const longestName = 63;
 function columnCondition(name, column, engine) {
   if (column.digits) return column.identifier ? null : `${name} > 0`;
   if (column.uuid) return engine.uuidCondition(name);
-  const { type, minLength = 1, minimum, greaterThan, maximum, values } = column;
+  const { type, minLength = 0, minimum, greaterThan, maximum, values } = column;
   const conditions = [];
-  if (type === "text" && !values) {
-    conditions.push(`${engine.length}(${name}) >= ${Math.max(minLength, 1)}`);
+  if (type === "text" && minLength > 0) {
+    const isLongEnough = `${engine.length}(${name}) >= ${minLength}`;
+    conditions.push(
+      column.default === "" ?
+        `(${name} = '' or ${isLongEnough})` :
+        isLongEnough,
+    );
   }
   if (minimum !== undefined) conditions.push(`${name} >= ${minimum}`);
   if (greaterThan !== undefined) conditions.push(`${name} > ${greaterThan}`);

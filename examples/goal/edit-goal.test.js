@@ -16,7 +16,7 @@ const goal = {
   startAmount: 0,
   targetDate: "2027-12-31",
   targetAmount: 5000,
-  notes: null,
+  notes: "",
   createdOn: "2026-12-26",
 };
 

@@ -4,6 +4,7 @@ export const postgres = {
   name: "Postgres",
   quote: (name) => `"${name}"`,
   literal,
+  defaultValue: (column) => literal(column.default),
   countedUp: "bigint generated always as identity",
   countedKey: "primary key",
   length: "char_length",
@@ -25,6 +26,12 @@ export const mysql = {
   name: "MySQL",
   quote: (name) => `\`${name}\``,
   literal: (value) => literal(value).replaceAll("\\", "\\\\"),
+  
+  // It only takes a default for long text as a calculation, in parentheses.
+  defaultValue({ type, maxLength, default: value }) {
+    const written = mysql.literal(value);
+    return type === "text" && !maxLength ? `(${written})` : written;
+  },
   countedUp: "bigint not null auto_increment",
   countedKey: "primary key",
   length: "char_length",
@@ -45,6 +52,7 @@ export const sqlite = {
   name: "SQLite",
   quote: postgres.quote,
   literal,
+  defaultValue: (column) => literal(column.default),
   countedUp: "integer",
   
   // Without the last word, it would give a deleted row's ID to a new one.

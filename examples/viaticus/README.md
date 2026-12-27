@@ -16,12 +16,12 @@ The [tests](models.test.js) confirm that they all make the same ten models.
 **Kinds of field are shared.** A title is at most 191 characters, in eight models. That's written once, with everything else that has a meaning of its own: money, an account name, a type of transaction. See [the kinds of field](../pages/kinds-of-field.md).
 
 ```javascript
-export const title = kind(text(), maxLength(191));
+export const title = kind(text(), minLength(1), maxLength(191));
 ```
 
 ```javascript
 export class TitleField extends TextField {
-  static checks = [maxLength(191)];
+  static checks = [minLength(1), maxLength(191)];
 }
 ```
 
@@ -35,7 +35,7 @@ account = accountName();
 amount = transactionAmount();
 
 // In Reminder
-account = accountName(optional());
+account = accountName(defaultsTo(""));
 amount = transactionAmount(optional());
 ```
 

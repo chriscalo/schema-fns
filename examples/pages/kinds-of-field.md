@@ -15,9 +15,9 @@ export const LARGEST_WHOLE_NUMBER = 2_147_483_647;
 export const LARGEST_TRANSACTION = 9_999_999.99;
 export const LARGEST_QUANTITY = 9_999_999_999_999.999;
 
-export const title = kind(text(), maxLength(191));
-export const accountName = kind(text(), maxLength(50));
-export const categoryName = kind(text(), maxLength(50));
+export const title = kind(text(), minLength(1), maxLength(191));
+export const accountName = kind(text(), minLength(1), maxLength(50));
+export const categoryName = kind(text(), minLength(1), maxLength(50));
 export const transactionType = kind(choice(["-", "+", "0"]));
 
 /** A whole number of things, such as days. */
@@ -56,15 +56,15 @@ Copied from [`examples/viaticus/field-classes.js`](/examples/viaticus/field-clas
 // the ones that its parent has.
 
 export class TitleField extends TextField {
-  static checks = [maxLength(191)];
+  static checks = [minLength(1), maxLength(191)];
 };
 
 export class AccountNameField extends TextField {
-  static checks = [maxLength(50)];
+  static checks = [minLength(1), maxLength(50)];
 };
 
 export class CategoryNameField extends TextField {
-  static checks = [maxLength(50)];
+  static checks = [minLength(1), maxLength(50)];
 };
 
 export class TransactionTypeField extends ChoiceField {

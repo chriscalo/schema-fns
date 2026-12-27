@@ -25,7 +25,7 @@ test("a goal, from its first save to its last change", async function () {
     startAmount: 0,
     targetDate: "2027-12-31",
     targetAmount: 5000,
-    notes: null,
+    notes: "",
     createdOn: "2026-12-26",
   };
   assert.deepEqual(created, { ok: true, value: boat });
