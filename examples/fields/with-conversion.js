@@ -15,7 +15,7 @@ export function model(Definition) {
     static fields = fields;
     
     constructor(record) {
-      super(); // 1. The fields run: this.name = a TitleField
+      super(record); // 1. The fields run: this.name = a TitleField
       if (isReading) return;
       check(fields, record);
       for (const name of Object.keys(fields)) {
