@@ -1,13 +1,14 @@
 // The smallest version of a field's whole life: one definition becomes a
 // schema, a column, and a property that checks what's assigned to it.
 
-// A check is a function for JavaScript and SQL for the database, together.
+// A check is a function, and a fact that says the same thing as data. The fact
+// says nothing about databases.
 
 export function minLength(limit) {
   return {
     message: `must have at least ${limit} character`,
     passes: (value) => value.length >= limit,
-    sql: (name) => `check (char_length(${name}) >= ${limit})`,
+    fact: { minLength: limit },
   };
 };
 
@@ -15,7 +16,7 @@ export function maxLength(limit) {
   return {
     message: `must have at most ${limit} characters`,
     passes: (value) => value.length <= limit,
-    sqlType: `varchar(${limit})`,
+    fact: { maxLength: limit },
   };
 };
 
@@ -29,10 +30,8 @@ class Field {
     if (failed) throw new TypeError(`${name} ${failed.message}`);
   }
   
-  column(name) {
-    const { sqlType } = this.checks.find((check) => check.sqlType);
-    const limits = this.checks.flatMap((check) => check.sql?.(name) ?? []);
-    return [name, sqlType, "not null", ...limits].join(" ");
+  describe() {
+    return Object.assign({}, ...this.checks.map((check) => check.fact));
   }
   
   addProperty(record, name) {
@@ -66,10 +65,12 @@ export function model(Definition) {
       }
     }
     
-    static columns() {
-      return Object.entries(fields).map(([ name, field ]) => {
-        return field.column(name);
-      });
+    static describe() {
+      return Object.fromEntries(
+        Object.entries(fields).map(([ name, field ]) => {
+          return [name, field.describe()];
+        }),
+      );
     }
     
     constructor(record) {
@@ -95,3 +96,13 @@ function readFields(Definition) {
     isReading = false;
   }
 }
+
+// Only this part knows about Postgres. It reads facts, and never the model's
+// functions.
+export function postgresColumns(Model) {
+  return Object.entries(Model.describe()).map(([ name, facts ]) => {
+    const { minLength, maxLength } = facts;
+    return `${name} varchar(${maxLength}) not null ` +
+      `check (char_length(${name}) >= ${minLength})`;
+  });
+};

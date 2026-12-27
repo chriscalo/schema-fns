@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { model, title } from "./lifecycle.js";
+import { model, title, postgresColumns } from "./lifecycle.js";
 
 const Goal = model(class {
   name = title();
@@ -20,7 +20,10 @@ test("one definition becomes a schema and a column", function () {
   assert.throws(() => Goal.validate({ name: "" }), {
     message: "name must have at least 1 character",
   });
-  assert.deepEqual(Goal.columns(), [
+  assert.deepEqual(Goal.describe(), {
+    name: { minLength: 1, maxLength: 191 },
+  });
+  assert.deepEqual(postgresColumns(Goal), [
     "name varchar(191) not null check (char_length(name) >= 1)",
   ]);
 });
