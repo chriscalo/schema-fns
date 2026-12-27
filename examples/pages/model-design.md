@@ -112,9 +112,22 @@ The data at rest in the database is always right, and a goal in the middle of be
 
 ### Knowing its own state
 
-An entity, such as a goal, can always say which state it's in: `goal.state`. This is a proposal.
+Every entity can say which state it's in: `entity.state`. This is a proposal.
 
-- **`empty`:** a new goal that nobody has changed. Its fields hold their defaults.
+```mermaid
+flowchart TD
+  A["empty<br/>a new entity starts here"] --> C["has errors<br/>changed, and something is wrong"]
+  B["saved<br/>an edit starts here"] --> C
+  C <--> D["ready<br/>changed, and nothing is wrong"]
+  D --> E["submitting<br/>sent, waiting for a reply"]
+  E -->|"create or update accepted"| F["saved"]
+  E -->|"delete accepted"| G["deleted"]
+  E -->|"refused"| H["has errors"]
+  E -->|"no reply"| I["unconfirmed"]
+  I -->|"again, with the same ID"| J["submitting"]
+```
+
+- **`empty`:** a new entity that nobody has changed. Its fields hold their defaults.
 - **`has errors`:** changed, and something's wrong. It may be what was typed, or something only the store knows, such as a name that's already taken.
 - **`ready`:** changed, with nothing wrong.
 - **`submitting`:** sent, with no reply yet.
@@ -124,7 +137,7 @@ An entity, such as a goal, can always say which state it's in: `goal.state`. Thi
 
 Creating and editing share all of these. They differ only in where they start, which is `empty` or `saved`.
 
-**The state is worked out, not set.** An entity keeps its values, the record it started from, and what was submitted. Everything else is a comparison between them, so the state can't contradict the values. Changing a name and then changing it back makes a goal `saved` again.
+**The state is worked out, not set.** An entity keeps its values, the record it started from, and what was submitted. Everything else is a comparison between them, so the state can't contradict the values. Changing a value and then changing it back makes an entity `saved` again.
 
 **An ID doesn't show that something is saved,** because an app can make an ID before saving. What shows it is a record that came back from the store.
 
