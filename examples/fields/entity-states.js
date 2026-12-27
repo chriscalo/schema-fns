@@ -2,16 +2,7 @@
 // its values, the record it started from, and what was submitted. Its state is
 // worked out from those, so it can't contradict them.
 
-import { createHash, randomUUID } from "node:crypto";
-
-/**
- * A short fingerprint of a record. The store makes it and sends it with each
- * record, and an entity only hands it back.
- */
-export function hashOf(record) {
-  const fields = Object.entries(record).sort(([ a ], [ b ]) => a < b ? -1 : 1);
-  return createHash("sha256").update(JSON.stringify(fields)).digest("hex");
-};
+import { randomUUID } from "node:crypto";
 
 export class Entity {
   #check;

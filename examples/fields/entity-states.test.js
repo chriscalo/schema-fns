@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Entity, hashOf } from "./entity-states.js";
+import { Entity } from "./entity-states.js";
+import { hashOf } from "./record-hash.js";
 
 const boat = { id: "1", name: "Boat" };
 
@@ -80,16 +81,16 @@ test("a lost reply is sent again as the same submission", function () {
   assert.equal(goal.state, "ready");
 });
 
-test("an update is refused when the record has changed", function () {
+test("an update is refused when the record has changed", async function () {
   const store = storeWith({ id: "1", name: "Boat", amount: 5000 });
-  const [ laptop, phone ] = [store.open(), store.open()];
+  const [ laptop, phone ] = [await store.open(), await store.open()];
   
   phone.values.amount = 8000;
-  store.receive(phone);
+  await store.receive(phone);
   assert.equal(phone.state, "saved");
   
   laptop.values.name = "Car";
-  store.receive(laptop);
+  await store.receive(laptop);
   assert.equal(laptop.state, "out of date");
   assert.equal(laptop.values.name, "Car");
   assert.equal(laptop.newer.amount, 8000);
@@ -98,33 +99,27 @@ test("an update is refused when the record has changed", function () {
   
   laptop.startFromNewer();
   assert.equal(laptop.state, "ready");
-  store.receive(laptop);
+  await store.receive(laptop);
   assert.equal(laptop.state, "saved");
   assert.deepEqual(store.record, { id: "1", name: "Car", amount: 8000 });
-});
-
-test("the order of the fields doesn't change the hash", function () {
-  assert.equal(hashOf({ id: "1", name: "Boat" }), hashOf({
-    name: "Boat", id: "1",
-  }));
 });
 
 function storeWith(record) {
   return {
     record,
-    open() {
+    async open() {
       const saved = this.record;
-      return new Entity({ check, saved, hash: hashOf(saved) });
+      return new Entity({ check, saved, hash: await hashOf(saved) });
     },
-    receive(entity) {
+    async receive(entity) {
       const { values, startedFrom } = entity.submit();
-      const hash = hashOf(this.record);
+      const hash = await hashOf(this.record);
       if (startedFrom !== hash) {
         entity.refuseAsOutOfDate(this.record, hash);
         return;
       }
       this.record = values;
-      entity.succeed(values, hashOf(values));
+      entity.succeed(values, await hashOf(values));
     },
   };
 }

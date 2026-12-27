@@ -146,13 +146,17 @@ Creating and editing share all of these. They differ only in where they start, w
 
 **`saved` means the same as the last record that came back,** and not the same as what the store has now. Someone else may have changed it since. So every record comes with a hash, which is a short fingerprint of all its values. The entity keeps the hash of the record it started from and sends it back with an update. The store makes the hash of what it has now, and refuses the update if the two are different.
 
-- **The store makes every hash.** The entity only hands it back, so there's one way of making it.
-- **It needs no extra column.** Because a round trip loses nothing, the same record always gives the same hash.
+- **There's one standard way to make it:** the record as canonical JSON ([RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)), then SHA-256. Canonical JSON sorts the names and writes each value in exactly one way, so the same record always gives the same text.
+- **It's made from the record, and never from the row.** Databases write the same amount differently, such as `"5000.00"` in Postgres and `5000` in SQLite. A codec turns both into the same record, so both give the same hash.
+- **It's the same code in Node.js and in a browser,** and other languages have the same two steps.
+- **A database doesn't make it in SQL.** SQLite has no function for a hash, and Postgres writes some numbers differently than JSON does. The server reads the row, decodes it, and hashes that.
+- **It needs no extra column.**
+- **It covers every field that comes back.** A field that never does, such as a password, isn't in it, so changing only that field isn't noticed.
 - **Comparing and saving happen in one transaction,** with the row locked, so nothing can change in between.
 
 A patch may be able to tell that two changes don't conflict, such as when they're to different fields. That's left for later. Until then, a patch is refused the same way.
 
-[A small version](../fields/entity-states.js) works, with [tests](../fields/entity-states.test.js).
+[A small version](../fields/entity-states.js) works, with [tests](../fields/entity-states.test.js). The hash is in [`record-hash.js`](../fields/record-hash.js), and [tests](../fields/codec.test.js) compare it across Postgres, SQLite, and JavaScript.
 
 ### Checking input
 
