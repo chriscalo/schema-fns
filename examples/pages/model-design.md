@@ -16,6 +16,13 @@ Everything here has to keep these true:
 2. **A row from the database can always become a record,** without an error.
 3. **A round trip loses nothing.** Saving a record and reading it back gives the same record.
 
+Two decisions keep them true:
+
+- **Only the model writes to the database.** Nothing else saves a record.
+- **The database enforces every check anyway.** It's the last layer, and it never relies on the model having done its job.
+
+The model repeats the database's checks for two reasons: so that bad data never gets as far as the database, and so that finding out about a problem doesn't take a trip there.
+
 Checks are layers. A form can accept more than the model does, and the model can write a value differently than the database does. The layers don't have to be identical. Each one only has to accept everything that the next one hands it, in both directions.
 
 [Tests on real databases](../database/round-trips.test.js) try the values most likely to break a guarantee, such as an emoji, `-0`, and the largest whole number.
@@ -23,7 +30,7 @@ Checks are layers. A form can accept more than the model does, and the model can
 Some things aren't covered yet:
 
 - **What only the database knows,** such as whether a name is already taken, or whether an account was just deleted. The record is valid, and saving it still fails. That has to be a clear error of its own.
-- **Checks that a database can't make,** such as whether text is a web address. The model never saves a wrong one, but other SQL could.
+- **Checks that the tables don't have yet:** web addresses, email addresses, and checks written as a plain function. Each one needs a form that a database can run, or a model that uses it can't be given a table.
 - **Rules that get stricter.** Lowering a limit from 191 to 100 characters makes some saved rows wrong, so a migration has to deal with them first.
 
 ## 1. The developer's experience
@@ -104,6 +111,30 @@ goal.patch({ startDate: "2028-01-01", targetDate: "2028-12-31" });
 ```
 
 When fields are changed one at a time, rules are checked when the goal is saved.
+
+### While a goal is being created or edited
+
+A saved goal is always right. A goal that someone is still typing isn't, and shouldn't have to be: clearing the name to type a new one leaves it empty for a moment. If that were an error that put the old name back, typing would be impossible.
+
+The proposal is a draft. It has the same fields as a goal, holds whatever is typed, and says what's wrong with it:
+
+```javascript
+const draft = Goal.draft(goal);  // or Goal.draft(), for a new one
+
+draft.name = "";                 // allowed
+draft.errors.name;               // "name must have at least 1 character"
+
+draft.name = "Car";
+draft.errors.name;               // undefined
+```
+
+A draft can't be saved. Only what passes the schema for creating or updating a goal can:
+
+```javascript
+Goal.updateSchema.validate(draft);
+```
+
+So a goal is always right, and a draft is allowed not to be. Code that's given a goal never has to ask which one it has. A new goal's draft also has no ID, because the database hasn't made one yet.
 
 ### Checking input
 
@@ -310,10 +341,11 @@ They depend on each other in one direction. The first five name no database. The
 
 - **How the step is written.** This page uses `const Goal = model(class { … })`. There's only one thing called `Goal`, it's the one that works, and the step can't be forgotten. The cost is that the class has no name of its own in logs. [The other ways](turning-a-definition-into-a-model.md) include converting every model at once in `models.js`.
 - **Whether `patch()` changes the goal or returns another one.** This page has it change the goal, the same as `goal.name = "Car"` does. If it returned another one, a line that ignored the result would do nothing, without an error.
+- **How to hold a goal that isn't finished.** This page proposes a separate draft. The other way is for a goal itself to hold wrong values and list its errors, so there's one kind of thing instead of two, and any code that's given a goal has to check whether it's right.
 - **Whether a goal's own checks run right away.** This page says yes, and leaves rules between fields for later.
 
 ## What's built
 
 - **In the prototype:** reading a definition, all four schemas, rules, table descriptions, SQL, migrations, and converting a row to a plain record.
 - **In a small sample only:** the step that builds a class, and properties that check right away, in [`lifecycle.js`](../fields/lifecycle.js). Also the codec, in [`codec.js`](../fields/codec.js), which [saves and reads goals](../fields/codec.test.js) in Postgres and SQLite.
-- **Not yet:** one shared `acceptValue()`, column names that differ from field names, encoding a new goal that has no ID, `patch()` changing the goal, and saving the table description with a migration.
+- **Not yet:** drafts, database checks for web and email addresses, one shared `acceptValue()`, column names that differ from field names, encoding a new goal that has no ID, `patch()` changing the goal, and saving the table description with a migration.
