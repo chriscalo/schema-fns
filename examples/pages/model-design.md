@@ -154,26 +154,60 @@ update "Goal" set … where id = 1 and hash = '90406b…' returning *;
 
 If no row comes back, either the goal has changed or it's gone.
 
-Both write the record as the same text, and then hash it with SHA-256:
+Both write the record as the same JSON, and then hash it with SHA-256:
 
-```
-amount=7:5000.00;name=4:Boat;notes=0:;
+```json
+{"amount":5000,"name":"Boat","notes":""}
 ```
 
-- **Fields are in the order of their names.**
-- **Each value comes after its length,** so nothing inside a value can look like another field. `null` is written as `-`.
-- **The model says how a value is written.** Money always has 2 decimal places, so `5000` and `5000.00` are the same text. A number has to say how many decimal places it has.
+It's canonical JSON, a published format ([RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)) with only one way to write a record: names in order, and no extra spaces. Anyone can read it, and any language can parse it.
+
+- **The model says which fields are in it.** There's no separate list.
 - **Fields that only the store sets aren't in it,** such as an ID or a balance that a job works out. Nobody's edit can overwrite those, so a change to one is no reason to refuse an edit. It also means that a `saved` entity can be showing an old balance.
 - **A field that never comes back isn't in it,** such as a password, so changing only that field isn't noticed.
-
-What it costs:
-
-- **Adding a field to a model changes every hash,** so the migration has to replace the column. An edit that was open at the time is refused.
+- **A number has to say how many decimal places it has,** up to 6.
 - **SQLite can't hash text by itself.** The app gives it a function to do it each time it connects, and another tool can't read the column without one.
+
+### Where the hashes are
+
+**In a browser,** an entity has its own values, and what the store last sent:
+
+```
+goal
+├─ name: "Car"             what's in the form now
+├─ amount: 5000
+├─ hash: "c41f…"           worked out from the values above
+└─ saved                   what the store last sent
+   ├─ record: { id: "1", name: "Boat", amount: 5000 }
+   └─ hash: "7d14…"        made by the database
+```
+
+**In a request,** the hash is beside the record and not inside it, because it isn't one of the goal's fields:
+
+```json
+{
+  "submissionID": "3f25…",
+  "startedFrom": "7d14…",
+  "record": { "id": "1", "name": "Car", "amount": 5000 }
+}
+```
+
+A reply has the same two parts, `record` and `hash`. They become the entity's new `saved`.
+
+**In Node.js,** the server passes `startedFrom` to the update statement, and reads `record` and `hash` from the row that comes back. It keeps neither one between requests.
+
+`startedFrom` is always the hash that the database made, handed back as it was. A browser never has to make the same hash for an update to work.
+
+### Recovering in a form
+
+When an update is refused as out of date, the reply has the newer record. The form compares it with the one it started from:
+
+- **None of the values are different.** This happens when a new version of the app comes out while a form is open, because a new field changes the hash. The form starts from the newer record and sends again, once, and nobody notices.
+- **Something is different.** The form keeps what was typed, fills in what changed elsewhere, points it out, and waits for another save.
 
 **A patch can be saved when nothing it touches has changed.** It sends the values that its fields started with, and those are compared instead of the whole hash. It's refused when a field was changed in both places to different values, or when a field that shares a rule with one of its fields has changed, such as the other of two dates.
 
-[A small version](../fields/entity-states.js) works, with [tests](../fields/entity-states.test.js). The hash is in [`computed-hash.js`](../fields/computed-hash.js), with [tests](../fields/computed-hash.test.js) that compare it on random records in Postgres, SQLite, and JavaScript. Patches are in [`patch-conflicts.js`](../fields/patch-conflicts.js).
+[A small version](../fields/entity-states.js) works, with [tests](../fields/entity-states.test.js), and so does [saving from a form](../fields/save-from-form.js). The hash is in [`computed-hash.js`](../fields/computed-hash.js), with [tests](../fields/computed-hash.test.js) that compare it on random records in Postgres, SQLite, and JavaScript. Patches are in [`patch-conflicts.js`](../fields/patch-conflicts.js).
 
 ### Checking input
 

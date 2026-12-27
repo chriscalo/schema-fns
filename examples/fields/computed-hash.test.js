@@ -11,7 +11,7 @@ import { createTables, postgres, sqlite } from "#/tables.js";
 import { money, quantity } from "#/examples/viaticus/kinds.js";
 import { insert } from "#/examples/database/test-databases.js";
 import {
-  hashOf, hashText, hashColumn, postgresHashFunction, canonicalText,
+  hashOf, hashText, hashColumn, postgresFunctions, canonicalJSON,
 } from "./computed-hash.js";
 
 class Goal extends Model {
@@ -74,15 +74,15 @@ for (const { engine, open } of engines) {
   });
 }
 
-test("the text that's hashed can't be read two ways", function () {
+test("the text that's hashed is JSON that anyone can read", function () {
   const goal = {
-    token: null, name: "a;b=1:x", dueOn: null, amount: 5000.1,
+    token: null, name: 'Big "boat"\n', dueOn: null, amount: 5000.1,
     shares: null, days: 3, isOpen: true,
   };
-  const written = "amount=7:5000.10;days=1:3;dueOn=-;isOpen=4:true;" +
-    "name=7:a;b=1:x;shares=-;token=-;";
-  assert.equal(canonicalText(Goal, goal), written);
-  assert.notEqual(hashOf(Goal, goal), hashOf(Goal, { ...goal, name: "null" }));
+  const written = '{"amount":5000.1,"days":3,"dueOn":null,"isOpen":true,' +
+    '"name":"Big \\"boat\\"\\n","shares":null,"token":null}';
+  assert.equal(canonicalJSON(Goal, goal), written);
+  assert.deepEqual(JSON.parse(written), goal);
   
   // From the sha256sum command
   assert.equal(
@@ -125,7 +125,7 @@ function hundredths(limit) {
 
 async function openPostgres() {
   const database = new PGlite();
-  await database.exec(postgresHashFunction);
+  await database.exec(postgresFunctions);
   return {
     run: (sql) => database.exec(sql),
     query: async (sql) => (await database.query(sql)).rows,
@@ -137,6 +137,8 @@ async function openSQLite() {
   database.function("hash_text", { deterministic: true }, hashText);
   return {
     run: async (sql) => database.exec(sql),
-    query: async (sql) => database.prepare(sql).all().map((row) => ({ ...row })),
+    query: async (sql) => {
+      return database.prepare(sql).all().map((row) => ({ ...row }));
+    },
   };
 }

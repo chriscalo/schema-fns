@@ -1,85 +1,94 @@
 // A hash that JavaScript and a database each work out by themselves, with the
-// same result. Both write the record as the same text, and then hash it:
+// same result. Both write the record as the same JSON, and hash that with
+// SHA-256:
 // 
-//     name=4:Boat;notes=0:;targetAmount=7:5000.00;
+//     {"name":"Boat","notes":"","targetAmount":5000}
 // 
-// It has the fields that a caller can set, and that come back. An ID and other
+// It's canonical JSON (RFC 8785), which has only one way to write a record. It
+// has the fields that a caller can set, and that come back. An ID and other
 // fields that only the store sets aren't in it: nobody's edit can overwrite
 // them, so a change to one is no reason to refuse an edit.
-// 
-// Fields are in the order of their names. Each has the length of its value and
-// then the value, so nothing in a value can look like the next field. A value
-// that's null is written as `-`.
 
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
+
+// Past this, JavaScript writes a small number as 1e-7, and databases don't.
+const MOST_DECIMAL_PLACES = 6;
 
 export function hashText(text) {
   return bytesToHex(sha256(utf8ToBytes(text)));
 };
 
 export function hashOf(Model, record) {
-  return hashText(canonicalText(Model, record));
+  return hashText(canonicalJSON(Model, record));
 };
 
-export function canonicalText(Model, record) {
-  return hashedFields(Model).map(function write([ name, facts ]) {
-    const value = record[name];
-    if (value === null) return `${name}=-;`;
-    const text = facts.type === "number" ?
-      value.toFixed(facts.decimalPlaces) :
-      String(value);
-    return `${name}=${Array.from(text).length}:${text};`;
-  }).join("");
+export function canonicalJSON(Model, record) {
+  const fields = hashedFields(Model).map(function write([ name ]) {
+    return `${JSON.stringify(name)}:${JSON.stringify(record[name])}`;
+  });
+  return `{${fields.join(",")}}`;
 };
 
 /** The definition of a column that a database fills in by itself. */
 export function hashColumn(Model, engine) {
-  const { quote } = engine;
-  const guide = guides[engine.name];
-  const parts = hashedFields(Model).map(function write([ name, facts ]) {
-    const text = `(${guide.asText(quote(name), facts)})`;
-    const written = `'${name}=' || ${guide.length}(${text}) || ':' || ${text}`;
-    return `coalesce(${written}, '${name}=-') || ';'`;
+  const { asJSON, storage } = guides[engine.name];
+  const fields = hashedFields(Model).map(function write([ name, facts ]) {
+    const value = asJSON(engine.quote(name), facts);
+    return `'"${name}":' || coalesce(${value}, 'null')`;
   });
-  return `"hash" text generated always as (\n    hash_text(\n      ` +
-    `${parts.join(" ||\n      ")}\n    )\n  ) ${guide.storage}`;
+  return `"hash" text generated always as (\n    hash_text(\n      '{' || ` +
+    `${fields.join(" || ',' ||\n      ")} || '}'\n    )\n  ) ${storage}`;
 };
 
 const guides = {
   Postgres: {
-    length: "char_length",
     storage: "stored",
-    asText(column, { type }) {
-      if (type !== "date") return `${column}::text`;
-      const [ year, month, day ] = ["year", "month", "day"].map((part) => {
-        return `extract(${part} from ${column})::integer::text`;
-      });
-      return `lpad(${year}, 4, '0') || '-' || lpad(${month}, 2, '0') || ` +
-        `'-' || lpad(${day}, 2, '0')`;
+    asJSON(column, { type, digits, uuid }) {
+      if (type === "date") return `'"' || ${isoDate(column)} || '"'`;
+      if (type === "number") return `trim_scale(${column}::numeric)::text`;
+      if (type === "boolean") return `${column}::text`;
+      if (digits || uuid) return `'"' || ${column}::text || '"'`;
+      return `json_text(${column}::text)`;
     },
   },
   SQLite: {
-    length: "length",
     storage: "virtual",
-    asText(column, { type, decimalPlaces }) {
-      if (type === "number") {
+    asJSON(column, { type, decimalPlaces, digits }) {
+      if (type === "number" && decimalPlaces > 0) {
         // Without the check for null, printf() writes null as 0.
+        const fixed = `printf('%.${decimalPlaces}f', ${column})`;
         return `case when ${column} is not null ` +
-          `then printf('%.${decimalPlaces}f', ${column}) end`;
+          `then rtrim(rtrim(${fixed}, '0'), '.') end`;
       }
-      if (type !== "boolean") return `cast(${column} as text)`;
-      return `case ${column} when 1 then 'true' when 0 then 'false' end`;
+      if (type === "number") return `cast(${column} as text)`;
+      if (type === "boolean") {
+        return `case ${column} when 1 then 'true' when 0 then 'false' end`;
+      }
+      if (digits) return `'"' || ${column} || '"'`;
+      return `json_quote(${column})`;
     },
   },
 };
 
-// Postgres can hash text, and won't use it in a column until it's told that the
-// same text always gives the same hash.
-export const postgresHashFunction = `
+function isoDate(column) {
+  const [ year, month, day ] = ["year", "month", "day"].map((part) => {
+    return `extract(${part} from ${column})::integer::text`;
+  });
+  return `lpad(${year}, 4, '0') || '-' || lpad(${month}, 2, '0') || '-' || ` +
+    `lpad(${day}, 2, '0')`;
+}
+
+// Postgres already does both of these, and won't use them in a column until
+// it's told that the same text always gives the same result.
+export const postgresFunctions = `
 create function hash_text(value text) returns text
 language sql immutable strict parallel safe
 return encode(sha256(convert_to(value, 'UTF8')), 'hex');
+
+create function json_text(value text) returns text
+language sql immutable strict parallel safe
+return to_json(value)::text;
 `;
 
 function hashedFields(Model) {
@@ -89,8 +98,12 @@ function hashedFields(Model) {
       return !identifier && !outputOnly && !inputOnly;
     })
     .map(function requireExact([ name, facts ]) {
-      if (facts.type === "number" && facts.decimalPlaces === undefined) {
-        throw new TypeError(`${name}: say how many decimal places it has.`);
+      const { type, decimalPlaces = Infinity } = facts;
+      if (type === "number" && decimalPlaces > MOST_DECIMAL_PLACES) {
+        throw new TypeError(
+          `${name}: say how many decimal places it has, up to ` +
+          `${MOST_DECIMAL_PLACES}.`,
+        );
       }
       return [name, facts];
     })

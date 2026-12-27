@@ -6,9 +6,9 @@ import { randomUUID } from "node:crypto";
 
 export class Entity {
   #check;
-  #start;
   #hashOf;
-  #isSaved;
+  #defaults;
+  #saved;
   #submission = null;
   #refusal = null;
   #isDeleted = false;
@@ -20,12 +20,22 @@ export class Entity {
    */
   constructor({ check, hashOf, defaults, saved }) {
     this.#check = check;
-    this.#start = saved ?? defaults;
     this.#hashOf = hashOf;
-    this.#isSaved = saved !== undefined;
+    this.#defaults = defaults;
+    this.#saved = saved ?? null;
     this.values = { ...this.#start };
   }
   
+  get #start() {
+    return this.#saved?.record ?? this.#defaults;
+  }
+  
+  /** The record that the store last sent, and the hash that came with it. */
+  get saved() {
+    return this.#saved;
+  }
+  
+  /** The hash of the values as they are now. */
   get hash() {
     return this.#hashOf(this.values);
   }
@@ -46,7 +56,7 @@ export class Entity {
     if (this.#submission?.isLost) return "unconfirmed";
     if (this.#submission) return "submitting";
     if (this.#newer) return "out of date";
-    if (!this.isChanged) return this.#isSaved ? "saved" : "empty";
+    if (!this.isChanged) return this.#saved ? "saved" : "empty";
     return this.errors.length > 0 ? "has errors" : "ready";
   }
   
@@ -54,7 +64,7 @@ export class Entity {
    * Returns what to send. After a lost reply, that's the same submission with
    * the same ID, so the server can tell that it isn't a second one.
    */
-  submit(operation = this.#isSaved ? "update" : "create") {
+  submit(operation = this.#saved ? "update" : "create") {
     if (this.state === "submitting") throw new Error("Already submitting");
     if (this.state === "out of date") {
       throw new Error("Start from the newer record first");
@@ -70,7 +80,7 @@ export class Entity {
         id: randomUUID(),
         operation,
         values,
-        startedFrom: this.#isSaved ? this.#hashOf(this.#start) : null,
+        startedFrom: this.#saved?.hash ?? null,
         isLost: false,
       };
     }
@@ -88,30 +98,36 @@ export class Entity {
     }
     const typedSince = Object.entries(this.values)
       .filter(([ name, value ]) => value !== submitted[name]);
-    this.#start = saved;
-    this.#isSaved = true;
-    this.values = { ...saved, ...Object.fromEntries(typedSince) };
+    this.#saved = saved;
+    this.values = { ...saved.record, ...Object.fromEntries(typedSince) };
   }
   
   /** The store refused it, because the record has changed since the start. */
-  refuseAsOutOfDate(record) {
-    this.#newer = record;
+  refuseAsOutOfDate(newer) {
+    this.#newer = newer;
     this.#submission = null;
   }
   
-  /** What the store has now, while this is out of date. */
+  /** The record and hash in the store now, while this is out of date. */
   get newer() {
     return this.#newer;
   }
   
+  /** The fields that were changed in the store since this started. */
+  get changedElsewhere() {
+    if (!this.#newer) return [];
+    const { record } = this.#newer;
+    return Object.keys(this.#start)
+      .filter((name) => record[name] !== this.#start[name]);
+  }
+  
   /** Starts again from the newer record, and keeps what was changed here. */
   startFromNewer() {
-    const record = this.#newer;
     const changedHere = Object.entries(this.values)
       .filter(([ name, value ]) => value !== this.#start[name]);
-    this.#start = record;
+    this.#saved = this.#newer;
     this.#newer = null;
-    this.values = { ...record, ...Object.fromEntries(changedHere) };
+    this.values = { ...this.#start, ...Object.fromEntries(changedHere) };
   }
   
   /** The store refused it, such as when a name is already taken. */

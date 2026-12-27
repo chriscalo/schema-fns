@@ -24,7 +24,9 @@ function newGoal() {
 }
 
 function savedGoal() {
-  return new Entity({ check, hashOf: JSON.stringify, saved: boat });
+  return new Entity({
+    check, hashOf: JSON.stringify, saved: { record: boat, hash: "a" },
+  });
 }
 
 test("creating a goal", function () {
@@ -37,7 +39,7 @@ test("creating a goal", function () {
   assert.equal(goal.submit().operation, "create");
   assert.equal(goal.state, "submitting");
   assert.throws(() => goal.submit());
-  goal.succeed({ id: "1", name: "Boat", notes: "Blue" });
+  goal.succeed({ record: { id: "1", name: "Boat", notes: "Blue" }, hash: "b" });
   assert.equal(goal.state, "saved");
   assert.equal(goal.values.id, "1");
 });
@@ -53,7 +55,7 @@ test("editing a goal goes through the same states", function () {
   goal.values.name = "Car";
   assert.equal(goal.state, "ready");
   assert.equal(goal.submit().operation, "update");
-  goal.succeed({ id: "1", name: "Car" });
+  goal.succeed({ record: { id: "1", name: "Car" }, hash: "b" });
   assert.equal(goal.state, "saved");
 });
 
@@ -62,7 +64,7 @@ test("typing while it's submitting isn't lost", function () {
   goal.values.name = "Car";
   goal.submit();
   goal.values.name = "Cargo";
-  goal.succeed({ id: "1", name: "Car" });
+  goal.succeed({ record: { id: "1", name: "Car" }, hash: "b" });
   assert.equal(goal.values.name, "Cargo");
   assert.equal(goal.state, "ready");
 });
@@ -86,7 +88,7 @@ test("a lost reply is sent again as the same submission", function () {
   assert.equal(goal.state, "unconfirmed");
   goal.values.name = "Cargo";
   assert.deepEqual(goal.submit(), first);
-  goal.succeed({ id: "1", name: "Boat", notes: "" });
+  goal.succeed({ record: { id: "1", name: "Boat", notes: "" }, hash: "b" });
   assert.equal(goal.values.name, "Cargo");
   assert.equal(goal.state, "ready");
 });
@@ -104,7 +106,7 @@ test("an update is refused when the record has changed", function () {
   store.receive(laptop);
   assert.equal(laptop.state, "out of date");
   assert.equal(laptop.values.name, "Car");
-  assert.equal(laptop.newer.amount, 8000);
+  assert.equal(laptop.newer.record.amount, 8000);
   assert.deepEqual(store.record, { id: "1", name: "Boat", amount: 8000 });
   assert.throws(() => laptop.submit());
   
@@ -119,7 +121,8 @@ function storeWith(record) {
   return {
     record,
     open() {
-      const saved = this.record;
+      const { record } = this;
+      const saved = { record, hash: hashOf(Goal, record) };
       return new Entity({
         check, saved, hashOf: (values) => hashOf(Goal, values),
       });
@@ -127,11 +130,12 @@ function storeWith(record) {
     receive(entity) {
       const { values, startedFrom } = entity.submit();
       if (startedFrom !== hashOf(Goal, this.record)) {
-        entity.refuseAsOutOfDate(this.record);
+        const { record } = this;
+        entity.refuseAsOutOfDate({ record, hash: hashOf(Goal, record) });
         return;
       }
       this.record = values;
-      entity.succeed(values);
+      entity.succeed({ record: values, hash: hashOf(Goal, values) });
     },
   };
 }
