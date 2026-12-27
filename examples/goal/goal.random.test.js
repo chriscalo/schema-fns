@@ -82,7 +82,8 @@ const anyInput = fc.oneof(
 for (const operation of Object.keys(byHand)) {
   test(`${operation} agrees with the rules written by hand`, async function () {
     let accepted = 0;
-    await fc.assert(fc.property(anyInput, fc.boolean(), function (input, isTrimmed) {
+    const inputs = [anyInput, fc.boolean()];
+    await fc.assert(fc.property(...inputs, function (input, isTrimmed) {
       const candidate = isTrimmed ? trim(input, operation) : input;
       const expected = isValidByHand(candidate, operation);
       if (expected) accepted += 1;
