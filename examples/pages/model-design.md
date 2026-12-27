@@ -144,19 +144,35 @@ Creating and editing share all of these. They differ only in where they start, w
 
 **An ID doesn't show that something is saved,** because an app can make an ID before saving. What shows it is a record that came back from the store.
 
-**`saved` means the same as the last record that came back,** and not the same as what the store has now. Someone else may have changed it since. So every record comes with a hash, which is a short fingerprint of all its values. The entity keeps the hash of the record it started from and sends it back with an update. The store makes the hash of what it has now, and refuses the update if the two are different.
+**`saved` means the same as the last record that came back,** and not the same as what the store has now. Someone else may have changed it since. So every entity has a hash, which is a short fingerprint of all its values. An update sends the hash of the record it started from, and the store refuses the update if that's not the hash of what it has now.
 
-- **There's one standard way to make it:** the record as canonical JSON ([RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)), then SHA-256. Canonical JSON sorts the names and writes each value in exactly one way, so the same record always gives the same text.
-- **It's made from the record, and never from the row.** Databases write the same amount differently, such as `"5000.00"` in Postgres and `5000` in SQLite. A codec turns both into the same record, so both give the same hash.
-- **It's the same code in Node.js and in a browser,** and other languages have the same two steps.
-- **A database doesn't make it in SQL.** SQLite has no function for a hash, and Postgres writes some numbers differently than JSON does. The server reads the row, decodes it, and hashes that.
-- **It needs no extra column.**
-- **It covers every field that comes back.** A field that never does, such as a password, isn't in it, so changing only that field isn't noticed.
-- **Comparing and saving happen in one transaction,** with the row locked, so nothing can change in between.
+**The database and JavaScript each work out the hash by themselves,** and get the same one. In JavaScript it's a property, `entity.hash`. In the database it's a computed column, `hash`, which changes whenever the row does. That lets the database compare and save in one step, with nothing able to change in between:
 
-A patch may be able to tell that two changes don't conflict, such as when they're to different fields. That's left for later. Until then, a patch is refused the same way.
+```sql
+update "Goal" set … where id = 1 and hash = '90406b…' returning *;
+```
 
-[A small version](../fields/entity-states.js) works, with [tests](../fields/entity-states.test.js). The hash is in [`record-hash.js`](../fields/record-hash.js), and [tests](../fields/codec.test.js) compare it across Postgres, SQLite, and JavaScript.
+If no row comes back, either the goal has changed or it's gone.
+
+Both write the record as the same text, and then hash it with SHA-256:
+
+```
+amount=7:5000.00;id=1:1;name=4:Boat;notes=0:;
+```
+
+- **Fields are in the order of their names.**
+- **Each value comes after its length,** so nothing inside a value can look like another field. `null` is written as `-`.
+- **The model says how a value is written.** Money always has 2 decimal places, so `5000` and `5000.00` are the same text. A number has to say how many decimal places it has.
+- **A field that never comes back isn't in it,** such as a password, so changing only that field isn't noticed.
+
+What it costs:
+
+- **Adding a field to a model changes every hash,** so the migration has to replace the column. An edit that was open at the time is refused.
+- **SQLite can't hash text by itself.** The app gives it a function to do it each time it connects, and another tool can't read the column without one.
+
+**A patch can be saved when nothing it touches has changed.** It sends the values that its fields started with, and those are compared instead of the whole hash. It's refused when a field was changed in both places to different values, or when a field that shares a rule with one of its fields has changed, such as the other of two dates.
+
+[A small version](../fields/entity-states.js) works, with [tests](../fields/entity-states.test.js). The hash is in [`computed-hash.js`](../fields/computed-hash.js), with [tests](../fields/computed-hash.test.js) that compare it on random records in Postgres, SQLite, and JavaScript. Patches are in [`patch-conflicts.js`](../fields/patch-conflicts.js).
 
 ### Checking input
 

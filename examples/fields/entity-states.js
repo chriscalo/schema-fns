@@ -7,20 +7,27 @@ import { randomUUID } from "node:crypto";
 export class Entity {
   #check;
   #start;
-  #startHash;
+  #hashOf;
   #isSaved;
   #submission = null;
   #refusal = null;
   #isDeleted = false;
   #newer = null;
   
-  /** `check` returns a list of what's wrong with some values. */
-  constructor({ check, defaults, saved, hash }) {
+  /**
+   * `check` returns a list of what's wrong with some values, and `hashOf` makes
+   * their hash.
+   */
+  constructor({ check, hashOf, defaults, saved }) {
     this.#check = check;
     this.#start = saved ?? defaults;
-    this.#startHash = hash;
+    this.#hashOf = hashOf;
     this.#isSaved = saved !== undefined;
     this.values = { ...this.#start };
+  }
+  
+  get hash() {
+    return this.#hashOf(this.values);
   }
   
   get isChanged() {
@@ -63,7 +70,7 @@ export class Entity {
         id: randomUUID(),
         operation,
         values,
-        startedFrom: this.#startHash,
+        startedFrom: this.#isSaved ? this.#hashOf(this.#start) : null,
         isLost: false,
       };
     }
@@ -72,7 +79,7 @@ export class Entity {
   }
   
   /** The store did it. Keeps anything that was typed in the meantime. */
-  succeed(saved, hash) {
+  succeed(saved) {
     const { operation, values: submitted } = this.#submission;
     this.#submission = null;
     if (operation === "delete") {
@@ -82,29 +89,27 @@ export class Entity {
     const typedSince = Object.entries(this.values)
       .filter(([ name, value ]) => value !== submitted[name]);
     this.#start = saved;
-    this.#startHash = hash;
     this.#isSaved = true;
     this.values = { ...saved, ...Object.fromEntries(typedSince) };
   }
   
   /** The store refused it, because the record has changed since the start. */
-  refuseAsOutOfDate(record, hash) {
-    this.#newer = { record, hash };
+  refuseAsOutOfDate(record) {
+    this.#newer = record;
     this.#submission = null;
   }
   
   /** What the store has now, while this is out of date. */
   get newer() {
-    return this.#newer?.record;
+    return this.#newer;
   }
   
   /** Starts again from the newer record, and keeps what was changed here. */
   startFromNewer() {
-    const { record, hash } = this.#newer;
+    const record = this.#newer;
     const changedHere = Object.entries(this.values)
       .filter(([ name, value ]) => value !== this.#start[name]);
     this.#start = record;
-    this.#startHash = hash;
     this.#newer = null;
     this.values = { ...record, ...Object.fromEntries(changedHere) };
   }

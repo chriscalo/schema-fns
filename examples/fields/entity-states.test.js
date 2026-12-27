@@ -1,20 +1,30 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { Model, identifier, digits, text } from "#/model.js";
+import { money } from "#/examples/viaticus/kinds.js";
 import { Entity } from "./entity-states.js";
-import { hashOf } from "./record-hash.js";
+import { hashOf } from "./computed-hash.js";
 
 const boat = { id: "1", name: "Boat" };
+
+class Goal extends Model {
+  id = identifier(digits());
+  name = text();
+  amount = money();
+}
 
 function check({ name }) {
   return name === "" ? ["name is required"] : [];
 }
 
 function newGoal() {
-  return new Entity({ check, defaults: { name: "", notes: "" } });
+  return new Entity({
+    check, hashOf: JSON.stringify, defaults: { name: "", notes: "" },
+  });
 }
 
 function savedGoal() {
-  return new Entity({ check, saved: boat });
+  return new Entity({ check, hashOf: JSON.stringify, saved: boat });
 }
 
 test("creating a goal", function () {
@@ -81,16 +91,17 @@ test("a lost reply is sent again as the same submission", function () {
   assert.equal(goal.state, "ready");
 });
 
-test("an update is refused when the record has changed", async function () {
+test("an update is refused when the record has changed", function () {
   const store = storeWith({ id: "1", name: "Boat", amount: 5000 });
-  const [ laptop, phone ] = [await store.open(), await store.open()];
+  const [ laptop, phone ] = [store.open(), store.open()];
   
   phone.values.amount = 8000;
-  await store.receive(phone);
+  store.receive(phone);
   assert.equal(phone.state, "saved");
+  assert.equal(phone.hash, hashOf(Goal, store.record));
   
   laptop.values.name = "Car";
-  await store.receive(laptop);
+  store.receive(laptop);
   assert.equal(laptop.state, "out of date");
   assert.equal(laptop.values.name, "Car");
   assert.equal(laptop.newer.amount, 8000);
@@ -99,7 +110,7 @@ test("an update is refused when the record has changed", async function () {
   
   laptop.startFromNewer();
   assert.equal(laptop.state, "ready");
-  await store.receive(laptop);
+  store.receive(laptop);
   assert.equal(laptop.state, "saved");
   assert.deepEqual(store.record, { id: "1", name: "Car", amount: 8000 });
 });
@@ -107,19 +118,20 @@ test("an update is refused when the record has changed", async function () {
 function storeWith(record) {
   return {
     record,
-    async open() {
+    open() {
       const saved = this.record;
-      return new Entity({ check, saved, hash: await hashOf(saved) });
+      return new Entity({
+        check, saved, hashOf: (values) => hashOf(Goal, values),
+      });
     },
-    async receive(entity) {
+    receive(entity) {
       const { values, startedFrom } = entity.submit();
-      const hash = await hashOf(this.record);
-      if (startedFrom !== hash) {
-        entity.refuseAsOutOfDate(this.record, hash);
+      if (startedFrom !== hashOf(Goal, this.record)) {
+        entity.refuseAsOutOfDate(this.record);
         return;
       }
       this.record = values;
-      entity.succeed(values, await hashOf(values));
+      entity.succeed(values);
     },
   };
 }
