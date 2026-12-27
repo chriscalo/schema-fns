@@ -1,5 +1,7 @@
 # Functions or field classes
 
+This compares them when the class is used as it's written. With [a step that turns the definition into a model](turning-a-definition-into-a-model.md), most of these differences go away.
+
 ```javascript
 class Goal extends Model {
   name = title();

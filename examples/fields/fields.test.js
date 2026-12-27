@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { types } from "node:util";
 import * as functions from "./with-functions.js";
 import * as classes from "./with-field-classes.js";
+import { model } from "./with-conversion.js";
 
 class FunctionGoal extends functions.Model {
   name = functions.title();
@@ -42,9 +43,28 @@ class ClassGoal extends classes.Model {
   }
 }
 
+const ConvertedGoal = model(class ConvertedGoal {
+  name = new classes.TitleField();
+  targetAmount = new classes.MoneyField({ min: 0 });
+  #views = 0;
+  
+  get label() {
+    return this.name.toUpperCase();
+  }
+  
+  view() {
+    this.#views += 1;
+    return this.#views;
+  }
+  
+  itself() {
+    return this;
+  }
+});
+
 const record = { name: "Boat", targetAmount: 5000 };
 
-for (const Goal of [FunctionGoal, ClassGoal]) {
+for (const Goal of [FunctionGoal, ClassGoal, ConvertedGoal]) {
   test(`${Goal.name} works like any other class`, function () {
     const goal = new Goal(record);
     assert.equal(goal.name, "Boat");
@@ -53,7 +73,8 @@ for (const Goal of [FunctionGoal, ClassGoal]) {
     assert.ok(goal instanceof Goal);
     assert.equal(goal.itself(), goal);
     assert.equal(JSON.stringify(goal), JSON.stringify(record));
-    assert.equal(Goal.fields().name.maxLength, 191);
+    const fields = Goal === ConvertedGoal ? Goal.fields : Goal.fields();
+    assert.equal(fields.name.maxLength, 191);
     assert.throws(() => new Goal({ ...record, targetAmount: -1 }), TypeError);
     
     goal.name = "Car";
@@ -81,4 +102,18 @@ test("without a Proxy, a field class replaces the value", function () {
     name = new classes.TitleField();
   }
   assert.ok(new Goal(record).name instanceof classes.TitleField);
+});
+
+test("a converted model needs no Proxy, and can be extended", function () {
+  const goal = new ConvertedGoal(record);
+  assert.equal(types.isProxy(goal), false);
+  assert.deepEqual({ ...structuredClone(goal) }, record);
+  
+  const SharedGoal = model(class extends ConvertedGoal {
+    owner = new classes.TitleField();
+  });
+  const shared = new SharedGoal({ ...record, owner: "Ann" });
+  assert.equal(shared.label, "BOAT");
+  assert.equal(shared.owner, "Ann");
+  assert.throws(() => new SharedGoal(record), TypeError);
 });
