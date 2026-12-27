@@ -1,10 +1,17 @@
 # Functions or field classes
 
 ```javascript
-class Goal extends Model {        class Goal extends Model {
-  name = title();                   name = new TitleField();
-  targetAmount = money(min(0));     targetAmount = new MoneyField(min(0));
-}                                 }
+class Goal extends Model {
+  name = title();
+  targetAmount = money(min(0));
+}
+```
+
+```javascript
+class Goal extends Model {
+  name = new TitleField();
+  targetAmount = new MoneyField(min(0));
+}
 ```
 
 Both can work with `new Goal(record)`. What differs is how a goal ends up with `"Boat"` in `name`.
