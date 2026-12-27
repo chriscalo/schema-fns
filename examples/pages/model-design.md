@@ -165,38 +165,89 @@ It's canonical JSON, a published format ([RFC 8785](https://www.rfc-editor.org/r
 - **The model says which fields are in it.** There's no separate list.
 - **Fields that only the store sets aren't in it,** such as an ID or a balance that a job works out. Nobody's edit can overwrite those, so a change to one is no reason to refuse an edit. It also means that a `saved` entity can be showing an old balance.
 - **A field that never comes back isn't in it,** such as a password, so changing only that field isn't noticed.
-- **A number has to say how many decimal places it has,** up to 6.
+- **A number has to say how many decimal places it has,** up to 6, and can have at most 15 digits in all. Past either one, databases don't write every number the way that JavaScript does.
 - **SQLite can't hash text by itself.** The app gives it a function to do it each time it connects, and another tool can't read the column without one.
 
-### Where the hashes are
+### What's sent when something is saved
 
-**In a browser,** an entity has its own values, and what the store last sent:
+This is a proposal. It starts with what the server has to find out before it can save anything:
 
-```
-goal
-├─ name: "Car"             what's in the form now
-├─ amount: 5000
-├─ hash: "c41f…"           worked out from the values above
-└─ saved                   what the store last sent
-   ├─ record: { id: "1", name: "Boat", amount: 5000 }
-   └─ hash: "7d14…"        made by the database
-```
+1. **What should this goal be now?** The person knows, by filling in the form.
+2. **Which version was that decided from?** The store knows, because it made the hash.
+3. **Has this already been done?** The form knows, because it's making the attempt.
 
-**In a request,** the hash is beside the record and not inside it, because it isn't one of the goal's fields:
+Each has a different source, so each is its own part of what's sent:
 
 ```json
 {
-  "submissionID": "3f25…",
+  "record": { "id": "1", "name": "Car", "amount": 5000 },
   "startedFrom": "7d14…",
-  "record": { "id": "1", "name": "Car", "amount": 5000 }
+  "submissionID": "3f25…"
 }
 ```
 
-A reply has the same two parts, `record` and `hash`. They become the entity's new `saved`.
+Three rules lead to that shape:
 
-**In Node.js,** the server passes `startedFrom` to the update statement, and reads `record` and `hash` from the row that comes back. It keeps neither one between requests.
+- **`record` holds only the model's fields.** `Goal.updateSchema` can then check it as it is, and refuse anything that isn't a field.
+- **A `hash` always matches the record that it's in.** Here the record says "Car" and the hash was made when it said "Boat", so it isn't called `hash`, and it isn't in the record.
+- **An operation takes one input, and knows nothing about HTTP.** The same operation runs from a page, a test, or the command line. So nothing goes in a header, or in a second argument, which the RPC service ignores.
 
-`startedFrom` is always the hash that the database made, handed back as it was. A browser never has to make the same hash for an update to work.
+**A create** has no `startedFrom`, because nothing came before it. **A delete** has the ID in place of the record. **A patch** has only the fields that change, and the values that they started with in place of the hash.
+
+**A reply is only the record,** with its own hash in it, because there it does match. A list is an array of those, as it is now:
+
+```json
+{ "id": "1", "name": "Car", "amount": 5000, "hash": "c41f…" }
+```
+
+### How it goes through RPC and operations
+
+1. **The page** calls `rpc.goal.update({ record, startedFrom, submissionID })`.
+2. **The RPC service** finds the operation and passes that along as its one input. It doesn't change.
+3. **The operation** has the same steps for every model:
+
+```javascript
+static update = operation(
+  validateSubmission(Goal.updateSchema), // the three parts, and the record
+  saveOnce(saveGoalUpdate),              // unless this submission was saved
+  validateWithSchema(Goal.outputSchema),
+);
+```
+
+4. **The database** saves the row only if `hash` is still `startedFrom`, and gives back the new row.
+
+`saveOnce()` needs a table of submissions, with each ID and the reply it got. The reply is written in the same transaction as the goal, so there can't be one without the other.
+
+**When it can't be saved,** the operation throws an error that's meant for the caller, which already gets back to the page the same way that `NotFoundError` does:
+
+- **A wrong value:** the schema's error, with a list.
+- **Out of date:** a new `OutOfDateError`, which holds the newer record.
+- **Already gone:** `NotFoundError`.
+
+**When there's no reply at all,** the entity is `unconfirmed`, and the page sends the same three parts again.
+
+### What an entity holds in a browser
+
+The person's values are the entity's own. Everything about saving is together in one place, `storage`:
+
+```
+goal
+├─ name: "Car"                what the person sees and changes
+├─ amount: 5000
+├─ hash: "c41f…"              matches the values above
+├─ errors                     what's wrong with the values above
+└─ storage                    everything about saving
+   ├─ state: "submitting"
+   ├─ record                  the last one that the store sent, and its hash
+   │  └─ { id: "1", name: "Boat", amount: 5000, hash: "7d14…" }
+   ├─ submission              what's being sent now, or null
+   │  └─ { id: "3f25…", operation: "update", record: { … } }
+   └─ newer                   the store's record, when this is out of date
+```
+
+That also leaves the rest of the names free for fields, such as an address that has a `state`.
+
+What's sent comes straight from there: `submission.record`, `storage.record.hash`, and `submission.id`.
 
 ### Recovering in a form
 

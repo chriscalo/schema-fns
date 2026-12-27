@@ -11,7 +11,7 @@ export const LARGEST_AMOUNT = 9_999_999_999_999.99;
 // What the columns in the database can hold
 export const LARGEST_WHOLE_NUMBER = 2_147_483_647;
 export const LARGEST_TRANSACTION = 9_999_999.99;
-export const LARGEST_QUANTITY = 9_999_999_999_999.999;
+export const LARGEST_QUANTITY = 999_999_999_999.999;
 
 export const title = kind(text(), minLength(1), maxLength(191));
 export const accountName = kind(text(), minLength(1), maxLength(50));

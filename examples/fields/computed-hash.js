@@ -12,8 +12,11 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 
-// Past this, JavaScript writes a small number as 1e-7, and databases don't.
+// Within both of these, every database writes a number the way JavaScript does.
+// Past 6 decimal places, JavaScript writes 1e-7. Past 15 digits in all, SQLite
+// can write 0.60126 as 0.601259.
 const MOST_DECIMAL_PLACES = 6;
+const MOST_DIGITS = 15;
 
 export function hashText(text) {
   return bytesToHex(sha256(utf8ToBytes(text)));
@@ -105,7 +108,19 @@ function hashedFields(Model) {
           `${MOST_DECIMAL_PLACES}.`,
         );
       }
+      if (type === "number" && decimalPlaces > 0) requireFewDigits(name, facts);
       return [name, facts];
     })
     .sort(([ a ], [ b ]) => a < b ? -1 : 1);
+}
+
+function requireFewDigits(name, facts) {
+  const { greaterThan, minimum = greaterThan, maximum, decimalPlaces } = facts;
+  const largest = Math.max(Math.abs(minimum), Math.abs(maximum));
+  const digits = String(Math.trunc(largest)).length + decimalPlaces;
+  if (Number.isFinite(largest) && digits <= MOST_DIGITS) return;
+  throw new TypeError(
+    `${name}: give it a min() and a max() that leave it at most ` +
+    `${MOST_DIGITS} digits.`,
+  );
 }

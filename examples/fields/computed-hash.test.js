@@ -5,7 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 import * as fc from "fast-check";
 import {
   Model, identifier, reference, digits, uuid, text, date, boolean, inputOnly,
-  outputOnly, optional, wholeNumber,
+  outputOnly, optional, wholeNumber, decimal, decimalPlaces, max, min,
 } from "#/model.js";
 import { createTables, postgres, sqlite } from "#/tables.js";
 import { money, quantity } from "#/examples/viaticus/kinds.js";
@@ -89,6 +89,23 @@ test("the text that's hashed is JSON that anyone can read", function () {
     hashText("Boat"),
     "90406b7d6704fb3b15299101d1e291508bbebd641939316effdb60974f57add9",
   );
+});
+
+test("a number that databases write differently is refused", function () {
+  const refused = [
+    [],
+    [decimalPlaces(7), min(0), max(1)],
+    [decimalPlaces(2)],
+    [decimalPlaces(3), min(0), max(9_999_999_999_999.999)],
+    [decimalPlaces(3), min(-9_999_999_999_999.999), max(0)],
+  ];
+  for (const checks of refused) {
+    class Sample extends Model {
+      id = identifier(digits());
+      size = decimal(...checks);
+    }
+    assert.throws(() => hashOf(Sample, { size: 1 }), TypeError);
+  }
 });
 
 function createGoalTable(engine) {
