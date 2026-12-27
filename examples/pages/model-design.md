@@ -39,7 +39,7 @@ Five promises shape it:
 
 - **Say it once.** A fact about a field is written in one place, and everything else comes from it.
 - **It's an ordinary class.** `new`, `goal.name`, methods, getters, and private fields do what they do anywhere else in JavaScript.
-- **A goal is never quietly wrong.** A mistake is an error on the line that made it, and the goal keeps the value it had.
+- **A wrong goal is never saved, and never hides it.** A goal can be wrong while it's being created or edited. It says what's wrong, and it can't be saved until that's fixed.
 - **Nothing is hidden.** Everything a model knows can be printed.
 - **Nothing touches a database unless a line says so.**
 
@@ -87,54 +87,28 @@ name: this has to be a kind of field, such as text(), or a rule.
 const goal = new Goal(record);
 ```
 
-Everything that's wrong is reported at once:
+The record can be wrong, or unfinished. Everything that's wrong is listed in `goal.errors`:
 
 ```
 name must have at least 1 character
 targetAmount must be at least 0
 ```
 
-### Changing a goal
+### Creating and editing a goal
 
 ```javascript
-goal.name = "Car";       // checked right away
-goal.name = "";          // error, and the name is still "Car"
-goal.nmae = "Boat";      // error: a goal has no field called nmae
-goal.id = "8";           // error: an ID never changes
-goal.notes = null;       // saved as "", which means the same thing
+goal.name = "";       // allowed, as when someone clears it to type a new one
+goal.errors.name;     // "name must have at least 1 character"
+
+goal.name = "Car";
+goal.errors.name;     // undefined
 ```
 
-A rule between two fields can't be checked after changing only one of them. Moving a goal to next year changes both dates, and in between, the start is after the end. `patch()` changes them together, and either all of the changes happen or none do:
+Rules between fields work the same way. Moving a goal to next year changes both dates, and in between, the start is after the end. `goal.errors` says so until the second date is changed.
 
-```javascript
-goal.patch({ startDate: "2028-01-01", targetDate: "2028-12-31" });
-```
+A goal that's being created has no ID, because the database makes it. That isn't an error until something needs the ID, such as an update.
 
-When fields are changed one at a time, rules are checked when the goal is saved.
-
-### While a goal is being created or edited
-
-A saved goal is always right. A goal that someone is still typing isn't, and shouldn't have to be: clearing the name to type a new one leaves it empty for a moment. If that were an error that put the old name back, typing would be impossible.
-
-The proposal is a draft. It has the same fields as a goal, holds whatever is typed, and says what's wrong with it:
-
-```javascript
-const draft = Goal.draft(goal);  // or Goal.draft(), for a new one
-
-draft.name = "";                 // allowed
-draft.errors.name;               // "name must have at least 1 character"
-
-draft.name = "Car";
-draft.errors.name;               // undefined
-```
-
-A draft can't be saved. Only what passes the schema for creating or updating a goal can:
-
-```javascript
-Goal.updateSchema.validate(draft);
-```
-
-So a goal is always right, and a draft is allowed not to be. Code that's given a goal never has to ask which one it has. A new goal's draft also has no ID, because the database hasn't made one yet.
+The data at rest in the database is always right, and a goal in the middle of being edited might not be. The check is at the line between them: `encode()` refuses a goal that has errors, and there's no way to skip it.
 
 ### Checking input
 
@@ -175,7 +149,7 @@ Neither one runs anything. They return SQL to read, save, and run.
 Each process finds information somewhere, transforms it, and puts the result somewhere else. Two ideas keep them simple:
 
 - **Every check is a function and a fact.** `maxLength(191)` holds a function that tests a value, and the fact `{ maxLength: 191 }`. JavaScript runs the function. Everything else, such as a table or a form, reads the fact.
-- **There's one way in.** Every value that gets into a goal goes through the same process, [Accept a value](#accept-a-value), wherever it came from.
+- **There's one way to check.** `goal.errors`, every schema, and rows from the database all use the same process, [Check a value](#check-a-value).
 
 ```mermaid
 flowchart TD
@@ -188,7 +162,7 @@ flowchart TD
   G[("Engine guide<br/>Postgres")] --> I
   I --> J[("Database")]
   D --> K[("Goal class<br/>properties, schemas")]
-  K --> L["Accept a value"]
+  K --> L["Check a value"]
   L --> M[("A goal's values")]
   M --> N["Encode a row"]
   N --> J
@@ -220,17 +194,17 @@ Runs the first time that a schema is used, and keeps the result.
 - **Transforms:** decides for each field whether the operation requires it, allows it, or refuses it. An ID is refused in a create and required in a patch. Keeps the fields that are left, with their functions, and adds the rules.
 - **Puts:** the schema for that operation.
 
-### Accept a value
+### Check a value
 
-Runs for every value: in `new Goal(record)`, in `goal.name = "Car"`, in a schema, and in a row that was read.
+Runs whenever a goal is checked, in every schema, and for each value in a row that was read.
 
-- **Finds:** the new value, and the field's functions.
+- **Finds:** the value, and the field's functions.
 - **Transforms:** first makes it the one value that has that meaning, so `null` in `notes` becomes `""`. Then runs every function on it.
-- **Puts:** the value into the goal. If a function fails, it puts nothing there and reports the error.
+- **Puts:** the value, or what's wrong with it, into the result of the check. The goal keeps what was assigned to it.
 
 ### Check the whole goal
 
-Runs in `new Goal(record)`, in `patch()`, and before a goal is saved.
+Runs when something asks for `goal.errors`, and before a goal is saved.
 
 - **Finds:** the goal's values, and the rules in the model description.
 - **Transforms:** runs each rule on the fields that it names. A rule doesn't apply while one of them is empty.
@@ -297,7 +271,7 @@ The type and both directions are together because they're one decision. Choosing
 **Decode:**
 
 - **Finds:** a row, the facts, and the engine guide.
-- **Transforms:** decodes each value. Postgres returns an amount as the text `"6000.00"`, which becomes the number `6000`. An ID becomes text. Every value then goes through [Accept a value](#accept-a-value).
+- **Transforms:** decodes each value. Postgres returns an amount as the text `"6000.00"`, which becomes the number `6000`. An ID becomes text. Every value then goes through [Check a value](#check-a-value).
 - **Puts:** a new goal.
 
 Column names belong here too, such as `targetAmount` in a goal and `target_amount` in a row.
@@ -314,7 +288,7 @@ Some of this is written by someone, or saved. The rest is worked out from it, an
 
 - **Definition.** The class in `goal.js`. One for each model.
 - **Engine guide.** For each kind of column, its type in one database, and its codec. One for each engine, and the only place that knows about that engine.
-- **A goal's values.** One set for each goal, reachable only through its properties. This is why nothing can get in without being checked.
+- **A goal's values.** One set for each goal. They can be wrong until they're checked, and only checked ones are saved.
 - **Rows.** What the database holds.
 
 **Worked out:**
@@ -327,7 +301,7 @@ Some of this is written by someone, or saved. The rest is worked out from it, an
 ### What has to be written
 
 - **`model(class)`** → Goal class. Reads the definition, then builds the class.
-- **`acceptValue(field, value)`** → a value, or errors. Properties, schemas, and rows all use it.
+- **`checkValue(field, value)`** → a value, or errors. `goal.errors`, schemas, and rows all use it.
 - **`checkRules(description, values)`** → nothing, or errors.
 - **`schemaFor(description, operation)`** → schema.
 - **`describeTables(descriptions)`** → table descriptions.
@@ -341,11 +315,18 @@ They depend on each other in one direction. The first five name no database. The
 
 - **How the step is written.** This page uses `const Goal = model(class { … })`. There's only one thing called `Goal`, it's the one that works, and the step can't be forgotten. The cost is that the class has no name of its own in logs. [The other ways](turning-a-definition-into-a-model.md) include converting every model at once in `models.js`.
 - **Whether `patch()` changes the goal or returns another one.** This page has it change the goal, the same as `goal.name = "Car"` does. If it returned another one, a line that ignored the result would do nothing, without an error.
-- **How to hold a goal that isn't finished.** This page proposes a separate draft. The other way is for a goal itself to hold wrong values and list its errors, so there's one kind of thing instead of two, and any code that's given a goal has to check whether it's right.
-- **Whether a goal's own checks run right away.** This page says yes, and leaves rules between fields for later.
+- **Whether a step is still needed to turn a definition into a class.** It was there so that a property could check a value the moment it's assigned. A goal can now hold a wrong value, so checking can wait until something asks for `goal.errors`, and this can work without the step:
+
+  ```javascript
+  export class Goal extends Model {
+    name = title();
+  }
+  ```
+
+  What the step would still add is noticing a misspelled field or a changed ID on the line that did it, and turning `null` in notes into `""` right away. Without it, those happen when the goal is checked.
 
 ## What's built
 
 - **In the prototype:** reading a definition, all four schemas, rules, table descriptions, SQL, migrations, and converting a row to a plain record.
 - **In a small sample only:** the step that builds a class, and properties that check right away, in [`lifecycle.js`](../fields/lifecycle.js). Also the codec, in [`codec.js`](../fields/codec.js), which [saves and reads goals](../fields/codec.test.js) in Postgres and SQLite.
-- **Not yet:** drafts, database checks for web and email addresses, one shared `acceptValue()`, column names that differ from field names, encoding a new goal that has no ID, `patch()` changing the goal, and saving the table description with a migration.
+- **Not yet:** `goal.errors`, a goal that can start out wrong, database checks for web and email addresses, one shared `checkValue()`, column names that differ from field names, encoding a new goal that has no ID, and saving the table description with a migration.
