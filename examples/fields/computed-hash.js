@@ -1,7 +1,11 @@
 // A hash that JavaScript and a database each work out by themselves, with the
 // same result. Both write the record as the same text, and then hash it:
 // 
-//     id=1:1;name=4:Boat;notes=0:;targetAmount=7:5000.00;
+//     name=4:Boat;notes=0:;targetAmount=7:5000.00;
+// 
+// It has the fields that a caller can set, and that come back. An ID and other
+// fields that only the store sets aren't in it: nobody's edit can overwrite
+// them, so a change to one is no reason to refuse an edit.
 // 
 // Fields are in the order of their names. Each has the length of its value and
 // then the value, so nothing in a value can look like the next field. A value
@@ -81,7 +85,9 @@ return encode(sha256(convert_to(value, 'UTF8')), 'hex');
 function hashedFields(Model) {
   const { fields } = Model.describe();
   return Object.entries(fields)
-    .filter(([ , { inputOnly }]) => !inputOnly)
+    .filter(([ , { identifier, outputOnly, inputOnly }]) => {
+      return !identifier && !outputOnly && !inputOnly;
+    })
     .map(function requireExact([ name, facts ]) {
       if (facts.type === "number" && facts.decimalPlaces === undefined) {
         throw new TypeError(`${name}: say how many decimal places it has.`);

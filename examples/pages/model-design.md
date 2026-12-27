@@ -134,7 +134,7 @@ flowchart TD
 - **`ready`:** changed, with nothing wrong.
 - **`submitting`:** sent, with no reply yet.
 - **`unconfirmed`:** sent, and the reply never came. It may or may not have been saved. Sending the same submission again, with the same ID, finds out without saving it twice.
-- **`saved`:** the same as what the store last returned.
+- **`saved`:** nothing that someone can set differs from what the store last returned.
 - **`out of date`:** the store refused an update, because the record has changed there since this entity started. What was typed is kept, and the newer record is there to compare it with.
 - **`deleted`:** the store no longer has it.
 
@@ -144,7 +144,7 @@ Creating and editing share all of these. They differ only in where they start, w
 
 **An ID doesn't show that something is saved,** because an app can make an ID before saving. What shows it is a record that came back from the store.
 
-**`saved` means the same as the last record that came back,** and not the same as what the store has now. Someone else may have changed it since. So every entity has a hash, which is a short fingerprint of all its values. An update sends the hash of the record it started from, and the store refuses the update if that's not the hash of what it has now.
+**`saved` means the same as the last record that came back,** and not the same as what the store has now. Someone else may have changed it since. So every entity has a hash, which is a short fingerprint of the values that someone can set. An update sends the hash of the record it started from, and the store refuses the update if that's not the hash of what it has now.
 
 **The database and JavaScript each work out the hash by themselves,** and get the same one. In JavaScript it's a property, `entity.hash`. In the database it's a computed column, `hash`, which changes whenever the row does. That lets the database compare and save in one step, with nothing able to change in between:
 
@@ -157,12 +157,13 @@ If no row comes back, either the goal has changed or it's gone.
 Both write the record as the same text, and then hash it with SHA-256:
 
 ```
-amount=7:5000.00;id=1:1;name=4:Boat;notes=0:;
+amount=7:5000.00;name=4:Boat;notes=0:;
 ```
 
 - **Fields are in the order of their names.**
 - **Each value comes after its length,** so nothing inside a value can look like another field. `null` is written as `-`.
 - **The model says how a value is written.** Money always has 2 decimal places, so `5000` and `5000.00` are the same text. A number has to say how many decimal places it has.
+- **Fields that only the store sets aren't in it,** such as an ID or a balance that a job works out. Nobody's edit can overwrite those, so a change to one is no reason to refuse an edit. It also means that a `saved` entity can be showing an old balance.
 - **A field that never comes back isn't in it,** such as a password, so changing only that field isn't noticed.
 
 What it costs:

@@ -5,7 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 import * as fc from "fast-check";
 import {
   Model, identifier, reference, digits, uuid, text, date, boolean, inputOnly,
-  optional, wholeNumber,
+  outputOnly, optional, wholeNumber,
 } from "#/model.js";
 import { createTables, postgres, sqlite } from "#/tables.js";
 import { money, quantity } from "#/examples/viaticus/kinds.js";
@@ -24,6 +24,7 @@ class Goal extends Model {
   days = wholeNumber();
   isOpen = boolean();
   password = text(inputOnly());
+  balance = money(outputOnly(), optional());
 }
 
 const engines = [
@@ -41,10 +42,10 @@ for (const { engine, open } of engines) {
       if (!Goal.createSchema.test(goal)) return;
       const { value: saved } = Goal.createSchema.validate(goal);
       await insert({ run }, engine, "Goal", saved);
-      const [ { id, hash } ] =
-        await query('select id, hash from "Goal" order by id desc limit 1;');
+      const [ { hash } ] =
+        await query('select hash from "Goal" order by id desc limit 1;');
       count += 1;
-      assert.equal(hash, hashOf(Goal, { ...saved, id: String(id) }));
+      assert.equal(hash, hashOf(Goal, saved));
     }), { numRuns: 1000 });
     assert.ok(count > 500, `only ${count} goals were valid`);
   });
@@ -57,24 +58,28 @@ for (const { engine, open } of engines) {
       days: 1, isOpen: true, password: "secret",
     };
     await insert({ run }, engine, "Goal", boat);
-    const started = hashOf(Goal, { ...boat, id: "1" });
+    const started = hashOf(Goal, boat);
     
     const update = (change) => query(
       `update "Goal" set ${change} where id = 1 and hash = '${started}'` +
       " returning hash;",
     );
+    
+    // Nobody can set the balance, so a change to it doesn't get in the way.
+    const [ job ] = await update("balance = 90");
+    assert.equal(job.hash, started);
     const [ phone ] = await update("amount = 8000");
-    assert.equal(phone.hash, hashOf(Goal, { ...boat, id: "1", amount: 8000 }));
+    assert.equal(phone.hash, hashOf(Goal, { ...boat, amount: 8000 }));
     assert.deepEqual(await update("name = 'Car'"), []);
   });
 }
 
 test("the text that's hashed can't be read two ways", function () {
   const goal = {
-    id: "1", token: null, name: "a;b=1:x", dueOn: null, amount: 5000.1,
+    token: null, name: "a;b=1:x", dueOn: null, amount: 5000.1,
     shares: null, days: 3, isOpen: true,
   };
-  const written = "amount=7:5000.10;days=1:3;dueOn=-;id=1:1;isOpen=4:true;" +
+  const written = "amount=7:5000.10;days=1:3;dueOn=-;isOpen=4:true;" +
     "name=7:a;b=1:x;shares=-;token=-;";
   assert.equal(canonicalText(Goal, goal), written);
   assert.notEqual(hashOf(Goal, goal), hashOf(Goal, { ...goal, name: "null" }));
