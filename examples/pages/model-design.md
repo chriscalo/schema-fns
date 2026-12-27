@@ -99,14 +99,18 @@ Goal.patchSchema.validate(input);  // ID required, and at least one field
 
 ### Saving and reading
 
-Two functions are opposites of each other:
+Saving and reading are two directions of one thing, a codec:
 
 ```javascript
-const row = toDatabase(goal, postgres);
-const goal = fromDatabase(Goal, row, postgres);
+const goalRows = rowCodec(Goal, postgres);
+
+const row = goalRows.encode(goal);
+const goal = goalRows.decode(row);
 ```
 
-`toDatabase()` checks the whole goal first, rules included. `fromDatabase()` gives back a goal, already checked. A model has no `save()`, because it knows nothing about databases.
+`encode()` checks the whole goal first, rules included. `decode()` gives back a goal, already checked. Encoding a goal and decoding the row always gives back the same goal.
+
+A model has no `save()`, because it knows nothing about databases.
 
 ### Creating the tables
 
@@ -137,9 +141,9 @@ flowchart TD
   D --> K[("Goal class<br/>properties, schemas")]
   K --> L["Accept a value"]
   L --> M[("A goal's values")]
-  M --> N["Convert to a row"]
+  M --> N["Encode a row"]
   N --> J
-  J --> O["Convert to a goal"]
+  J --> O["Decode a row"]
   O --> L
 ```
 
@@ -220,17 +224,36 @@ Runs when a developer or a deployment asks for it. For `name`, it goes through t
 - **Transforms:** compares the two, and uses the engine guide to turn each difference into a statement. When the descriptions can't say what to do with saved data, such as a new field with no default, it stops and asks.
 - **Puts:** the statements in a migration, as text, with the new table description saved beside them for next time.
 
-### Convert to a row
+### Convert to a row, and back
+
+One codec does both. It's built from smaller ones, one for each kind of column, and the engine guide holds those beside the column's type:
+
+```javascript
+// In the guide for SQLite, which has no true or false
+boolean: {
+  type: "integer",
+  encode: (value) => value ? 1 : 0,
+  decode: (value) => value === 1,
+},
+```
+
+The type and both directions are together because they're one decision. Choosing `integer` is what makes the other two necessary.
+
+**Encode:**
 
 - **Finds:** the goal's values, the facts, and the engine guide.
-- **Transforms:** checks the whole goal. Then turns each value into what the engine stores, such as `true` into `1` for SQLite.
+- **Transforms:** checks the whole goal, then encodes each value with the codec for its kind of column.
 - **Puts:** a row, ready to save.
 
-### Convert to a goal
+**Decode:**
 
 - **Finds:** a row, the facts, and the engine guide.
-- **Transforms:** turns each value back. Postgres returns an amount as the text `"6000.00"`, which becomes the number `6000`. An ID becomes text. Every value then goes through [Accept a value](#accept-a-value).
+- **Transforms:** decodes each value. Postgres returns an amount as the text `"6000.00"`, which becomes the number `6000`. An ID becomes text. Every value then goes through [Accept a value](#accept-a-value).
 - **Puts:** a new goal.
+
+Column names belong here too, such as `targetAmount` in a goal and `target_amount` in a row.
+
+A few values only go one way. The database makes a new goal's ID, so `encode()` for a new goal has to work without one. A value that's worked out for a page, such as how much is saved so far, isn't part of the model, so it isn't in either direction.
 
 ## 3. Information and transformations
 
@@ -241,7 +264,7 @@ Some of this is written by someone, or saved. The rest is worked out from it, an
 **Written or saved:**
 
 - **Definition.** The class in `goal.js`. One for each model.
-- **Engine guide.** For each kind of fact, what one database calls it, and how to convert a value each way. One for each engine, and the only place that knows about that engine.
+- **Engine guide.** For each kind of column, its type in one database, and its codec. One for each engine, and the only place that knows about that engine.
 - **A goal's values.** One set for each goal, reachable only through its properties. This is why nothing can get in without being checked.
 - **Rows.** What the database holds.
 
@@ -261,10 +284,9 @@ Some of this is written by someone, or saved. The rest is worked out from it, an
 - **`describeTables(descriptions)`** → table descriptions.
 - **`createTables(tables, engine)`** → SQL.
 - **`planMigration(before, after, engine)`** → SQL, or a question.
-- **`toDatabase(goal, engine)`** → row.
-- **`fromDatabase(Goal, row, engine)`** → goal.
+- **`rowCodec(Goal, engine)`** → `encode()`, which gives a row, and `decode()`, which gives a goal.
 
-They depend on each other in one direction. The first five name no database. The last four use the engine guide, and none of the first five use them.
+They depend on each other in one direction. The first five name no database. The last three use the engine guide, and none of the first five use them.
 
 ## What's left to decide
 
@@ -275,5 +297,5 @@ They depend on each other in one direction. The first five name no database. The
 ## What's built
 
 - **In the prototype:** reading a definition, all four schemas, rules, table descriptions, SQL, migrations, and converting a row to a plain record.
-- **In a small sample only:** the step that builds a class, and properties that check right away, in [`lifecycle.js`](../fields/lifecycle.js).
-- **Not yet:** one shared `acceptValue()`, `toDatabase()`, `fromDatabase()` giving back a goal, `patch()` changing the goal, and saving the table description with a migration.
+- **In a small sample only:** the step that builds a class, and properties that check right away, in [`lifecycle.js`](../fields/lifecycle.js). Also the codec, in [`codec.js`](../fields/codec.js), which [saves and reads goals](../fields/codec.test.js) in Postgres and SQLite.
+- **Not yet:** one shared `acceptValue()`, column names that differ from field names, encoding a new goal that has no ID, `patch()` changing the goal, and saving the table description with a migration.
