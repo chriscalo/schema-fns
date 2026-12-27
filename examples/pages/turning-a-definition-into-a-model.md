@@ -84,7 +84,32 @@ Goal = model(Goal);
 class Goal { … }
 ```
 
-`model()` works the same way for all of them.
+**All at once, in another file.** Each class is written plainly, and one file converts them all:
+
+```javascript
+// goal.js
+export class Goal extends Model {
+  name = new TitleField();
+}
+
+// definitions.js
+export * from "./goal.js";
+export * from "./account.js";
+
+// models.js
+import * as definitions from "./definitions.js";
+export const { Goal, Account } = models(definitions);
+```
+
+Logs say `Goal`. There are two classes with that name, so importing the one in `goal.js` by mistake has to be an error: "Goal is only a definition. Import it from models.js." Each name is also listed again in `models.js`.
+
+## Why the class can't convert itself
+
+- **JavaScript doesn't tell `Model` that a class extends it.** Ruby and Python can.
+- **A class's fields can't be changed once it's written.** The step has to make a new class.
+- **Code inside a class can't replace it.** In a `static` block, `Goal` is a constant.
+
+So the new class has to be handed over from outside: by a function, by a decorator, or by a build step that adds one of those.
 
 ## Functions or field classes, with this step
 
