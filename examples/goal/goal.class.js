@@ -1,14 +1,15 @@
 import {
   Model, IdentifierField, ReferenceField, TextField, DateField, DateOrderRule,
-  ComparisonRule, optional, outputOnly, immutable, defaultsTo, maxLength, min,
+  ComparisonRule, digits, optional, outputOnly, immutable, defaultsTo,
+  maxLength, min,
 } from "#/model.js";
 import {
   TitleField, MoneyField,
 } from "#/examples/viaticus/field-classes.js";
 
 export class Goal extends Model {
-  id = new IdentifierField();
-  accountID = new ReferenceField(immutable());
+  id = new IdentifierField(digits());
+  accountID = new ReferenceField(digits(), immutable());
   name = new TitleField();
   startDate = new DateField();
   startAmount = new MoneyField(min(0), defaultsTo(0));

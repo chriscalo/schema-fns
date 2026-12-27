@@ -2,19 +2,19 @@
 // one on real databases, and make-pages.js shows the SQL for each one.
 
 import {
-  model, identifier, text, date, optional, outputOnly, defaultsTo, maxLength,
-  min, choice, dateOrderRule,
+  model, identifier, digits, text, date, optional, outputOnly, defaultsTo,
+  maxLength, min, choice, dateOrderRule,
 } from "#/model.js";
 import { fromField } from "#/migrations.js";
 import { count, money, title } from "#/examples/viaticus/kinds.js";
 
 export const addOptionalField = {
   before: model({
-    fields: { id: identifier(), name: title() },
+    fields: { id: identifier(digits()), name: title() },
   }),
   after: model({
     fields: {
-      id: identifier(),
+      id: identifier(digits()),
       name: title(),
       notes: text(maxLength(1000), optional()),
     },
@@ -25,10 +25,14 @@ export const addOptionalField = {
 
 export const addRequiredField = {
   before: model({
-    fields: { id: identifier(), name: title() },
+    fields: { id: identifier(digits()), name: title() },
   }),
   after: model({
-    fields: { id: identifier(), name: title(), priority: count(min(1)) },
+    fields: {
+      id: identifier(digits()),
+      name: title(),
+      priority: count(min(1)),
+    },
   }),
   answer: { fill: { "Goal.priority": 3 } },
   rows: [{ name: "Boat" }, { name: "Roof" }],
@@ -37,11 +41,11 @@ export const addRequiredField = {
 
 export const addFieldWithDefault = {
   before: model({
-    fields: { id: identifier(), name: title() },
+    fields: { id: identifier(digits()), name: title() },
   }),
   after: model({
     fields: {
-      id: identifier(),
+      id: identifier(digits()),
       name: title(),
       startAmount: money(min(0), defaultsTo(0)),
     },
@@ -52,10 +56,14 @@ export const addFieldWithDefault = {
 
 export const renameField = {
   before: model({
-    fields: { id: identifier(), name: title(), amount: money(min(0)) },
+    fields: { id: identifier(digits()), name: title(), amount: money(min(0)) },
   }),
   after: model({
-    fields: { id: identifier(), name: title(), targetAmount: money(min(0)) },
+    fields: {
+      id: identifier(digits()),
+      name: title(),
+      targetAmount: money(min(0)),
+    },
   }),
   answer: { renamed: { "Goal.amount": "targetAmount" } },
   rows: [{ name: "Boat", amount: 5000 }],
@@ -64,10 +72,10 @@ export const renameField = {
 
 export const lowerLimit = {
   before: model({
-    fields: { id: identifier(), name: title() },
+    fields: { id: identifier(digits()), name: title() },
   }),
   after: model({
-    fields: { id: identifier(), name: title(maxLength(20)) },
+    fields: { id: identifier(digits()), name: title(maxLength(20)) },
   }),
   rows: [{ name: "Boat" }, { name: "A new roof for the garage" }],
   toFix: [{ problem: "Goal.name is longer than 20", id: "2" }],
@@ -78,14 +86,14 @@ export const lowerLimit = {
 export const requireField = {
   before: model({
     fields: {
-      id: identifier(),
+      id: identifier(digits()),
       name: title(),
       notes: text(maxLength(1000), optional()),
     },
   }),
   after: model({
     fields: {
-      id: identifier(),
+      id: identifier(digits()),
       name: title(),
       notes: text(maxLength(1000)),
     },
@@ -101,13 +109,13 @@ export const requireField = {
 export const deleteField = {
   before: model({
     fields: {
-      id: identifier(),
+      id: identifier(digits()),
       name: title(),
       color: choice(["red", "blue"], optional()),
     },
   }),
   after: model({
-    fields: { id: identifier(), name: title() },
+    fields: { id: identifier(digits()), name: title() },
   }),
   answer: { deleted: ["Goal.color"] },
   rows: [{ name: "Boat", color: "blue" }],
@@ -117,14 +125,14 @@ export const deleteField = {
 export const addRule = {
   before: model({
     fields: {
-      id: identifier(),
+      id: identifier(digits()),
       startDate: date(),
       targetDate: date(),
     },
   }),
   after: model({
     fields: {
-      id: identifier(),
+      id: identifier(digits()),
       startDate: date(),
       targetDate: date(),
     },
@@ -146,10 +154,18 @@ export const addRule = {
 
 export const replaceField = {
   before: model({
-    fields: { id: identifier(), name: title(), yearlyAmount: money(min(0)) },
+    fields: {
+      id: identifier(digits()),
+      name: title(),
+      yearlyAmount: money(min(0)),
+    },
   }),
   after: model({
-    fields: { id: identifier(), name: title(), monthlyAmount: money(min(0)) },
+    fields: {
+      id: identifier(digits()),
+      name: title(),
+      monthlyAmount: money(min(0)),
+    },
   }),
   answer: {
     deleted: ["Goal.yearlyAmount"],
@@ -166,7 +182,7 @@ export const replaceField = {
 export const severalChanges = {
   before: model({
     fields: {
-      id: identifier(),
+      id: identifier(digits()),
       title: title(),
       begins: date(),
       ends: date(),
@@ -177,7 +193,7 @@ export const severalChanges = {
   }),
   after: model({
     fields: {
-      id: identifier(),
+      id: identifier(digits()),
       name: title(maxLength(100)),
       startDate: date(),
       targetDate: date(),

@@ -1,7 +1,7 @@
 // Every Viaticus model, written as classes that use the kinds of field.
 
 import {
-  Model, identifier, reference, text, date, boolean, choice, webAddress,
+  Model, identifier, reference, digits, text, date, boolean, choice, webAddress,
   emailAddress, optional, outputOnly, immutable, inputOnly, defaultsTo,
   minLength, maxLength, min, max, moreThan, dateOrderRule, comparisonRule,
 } from "#/model.js";
@@ -11,8 +11,8 @@ import {
 } from "./kinds.js";
 
 export class Account extends Model {
-  id = identifier();
-  userID = reference(outputOnly());
+  id = identifier(digits());
+  userID = reference(digits(), outputOnly());
   name = title();
   include = boolean(outputOnly());
   type = choice(["ASSET", "LIABILITY"]);
@@ -21,16 +21,16 @@ export class Account extends Model {
 };
 
 export class Expense extends Model {
-  id = identifier();
-  userID = reference(outputOnly());
+  id = identifier(digits());
+  userID = reference(digits(), outputOnly());
   name = title();
   include = boolean(outputOnly());
   movingAverageDays = count(min(1));
 };
 
 export class Goal extends Model {
-  id = identifier();
-  userID = reference(outputOnly());
+  id = identifier(digits());
+  userID = reference(digits(), outputOnly());
   name = title();
   include = boolean(outputOnly());
   startDate = date();
@@ -44,16 +44,16 @@ export class Goal extends Model {
 };
 
 export class Investment extends Model {
-  id = identifier();
-  userID = reference(outputOnly());
+  id = identifier(digits());
+  userID = reference(digits(), outputOnly());
   name = title();
   include = boolean(outputOnly());
   cashBalance = money(defaultsTo(0));
 };
 
 export class Holding extends Model {
-  id = identifier();
-  investmentID = reference(immutable());
+  id = identifier(digits());
+  investmentID = reference(digits(), immutable());
   symbol = text(maxLength(8));
   acquisitionDate = date(outputOnly(), optional());
   acquisitionPrice = money();
@@ -61,8 +61,8 @@ export class Holding extends Model {
 };
 
 export class Transaction extends Model {
-  id = identifier();
-  userID = reference(outputOnly());
+  id = identifier(digits());
+  userID = reference(digits(), outputOnly());
   date = date();
   description = title();
   account = accountName();
@@ -73,8 +73,8 @@ export class Transaction extends Model {
 };
 
 export class ImportedTransaction extends Model {
-  id = identifier();
-  userID = reference(outputOnly());
+  id = identifier(digits());
+  userID = reference(digits(), outputOnly());
   date = date();
   description = title();
   account = accountName();
@@ -83,8 +83,8 @@ export class ImportedTransaction extends Model {
 };
 
 export class Reminder extends Model {
-  id = identifier();
-  userID = reference(outputOnly());
+  id = identifier(digits());
+  userID = reference(digits(), outputOnly());
   description = title();
   account = accountName(optional());
   amount = transactionAmount(optional());
@@ -96,8 +96,8 @@ export class Reminder extends Model {
 };
 
 export class Task extends Model {
-  id = identifier();
-  userID = reference(outputOnly());
+  id = identifier(digits());
+  userID = reference(digits(), outputOnly());
   name = title(outputOnly());
   description = text(maxLength(2048), outputOnly());
   dueDate = date(outputOnly(), optional());
@@ -105,7 +105,7 @@ export class Task extends Model {
 };
 
 export class User extends Model {
-  id = identifier();
+  id = identifier(digits());
   username = text(minLength(3), maxLength(20));
   password = text(minLength(8), maxLength(128), inputOnly());
   firstName = text(maxLength(20), optional());

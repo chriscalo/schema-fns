@@ -1,8 +1,8 @@
 // Every Viaticus model, written as functions.
 
 import {
-  model, field, rule, identifier, reference, text, date, boolean, choice,
-  webAddress, emailAddress, optional, outputOnly, immutable, inputOnly,
+  model, field, rule, identifier, reference, digits, text, date, boolean,
+  choice, webAddress, emailAddress, optional, outputOnly, immutable, inputOnly,
   defaultsTo, minLength, maxLength, min, max, moreThan, dateOrderRule,
   comparisonRule,
 } from "#/model.js";
@@ -12,8 +12,8 @@ import {
 } from "./kinds.js";
 
 export const Account = model(
-  field("id", identifier()),
-  field("userID", reference(), outputOnly()),
+  field("id", identifier(digits())),
+  field("userID", reference(), digits(), outputOnly()),
   field("name", title()),
   field("include", boolean(), outputOnly()),
   field("type", choice(["ASSET", "LIABILITY"])),
@@ -22,16 +22,16 @@ export const Account = model(
 );
 
 export const Expense = model(
-  field("id", identifier()),
-  field("userID", reference(), outputOnly()),
+  field("id", identifier(digits())),
+  field("userID", reference(), digits(), outputOnly()),
   field("name", title()),
   field("include", boolean(), outputOnly()),
   field("movingAverageDays", count(), min(1)),
 );
 
 export const Goal = model(
-  field("id", identifier()),
-  field("userID", reference(), outputOnly()),
+  field("id", identifier(digits())),
+  field("userID", reference(), digits(), outputOnly()),
   field("name", title()),
   field("include", boolean(), outputOnly()),
   field("startDate", date()),
@@ -48,16 +48,16 @@ export const Goal = model(
 );
 
 export const Investment = model(
-  field("id", identifier()),
-  field("userID", reference(), outputOnly()),
+  field("id", identifier(digits())),
+  field("userID", reference(), digits(), outputOnly()),
   field("name", title()),
   field("include", boolean(), outputOnly()),
   field("cashBalance", money(), defaultsTo(0)),
 );
 
 export const Holding = model(
-  field("id", identifier()),
-  field("investmentID", reference(), immutable()),
+  field("id", identifier(digits())),
+  field("investmentID", reference(), digits(), immutable()),
   field("symbol", text(), maxLength(8)),
   field("acquisitionDate", date(), outputOnly(), optional()),
   field("acquisitionPrice", money()),
@@ -65,8 +65,8 @@ export const Holding = model(
 );
 
 export const Transaction = model(
-  field("id", identifier()),
-  field("userID", reference(), outputOnly()),
+  field("id", identifier(digits())),
+  field("userID", reference(), digits(), outputOnly()),
   field("date", date()),
   field("description", title()),
   field("account", accountName()),
@@ -77,8 +77,8 @@ export const Transaction = model(
 );
 
 export const ImportedTransaction = model(
-  field("id", identifier()),
-  field("userID", reference(), outputOnly()),
+  field("id", identifier(digits())),
+  field("userID", reference(), digits(), outputOnly()),
   field("date", date()),
   field("description", title()),
   field("account", accountName()),
@@ -87,8 +87,8 @@ export const ImportedTransaction = model(
 );
 
 export const Reminder = model(
-  field("id", identifier()),
-  field("userID", reference(), outputOnly()),
+  field("id", identifier(digits())),
+  field("userID", reference(), digits(), outputOnly()),
   field("description", title()),
   field("account", accountName(), optional()),
   field("amount", transactionAmount(), optional()),
@@ -100,8 +100,8 @@ export const Reminder = model(
 );
 
 export const Task = model(
-  field("id", identifier()),
-  field("userID", reference(), outputOnly()),
+  field("id", identifier(digits())),
+  field("userID", reference(), digits(), outputOnly()),
   field("name", title(), outputOnly()),
   field("description", text(), maxLength(2048), outputOnly()),
   field("dueDate", date(), outputOnly(), optional()),
@@ -109,7 +109,7 @@ export const Task = model(
 );
 
 export const User = model(
-  field("id", identifier()),
+  field("id", identifier(digits())),
   field("username", text(), minLength(3), maxLength(20)),
   field("password", text(), minLength(8), maxLength(128), inputOnly()),
   field("firstName", text(), maxLength(20), optional()),

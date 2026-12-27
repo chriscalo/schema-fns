@@ -19,11 +19,11 @@ When the models can't say what to do with saved data, it stops and asks. The ans
 
 ```javascript
 before: model({
-  fields: { id: identifier(), name: title() },
+  fields: { id: identifier(digits()), name: title() },
 }),
 after: model({
   fields: {
-    id: identifier(),
+    id: identifier(digits()),
     name: title(),
     notes: text(maxLength(1000), optional()),
   },
@@ -62,10 +62,14 @@ commit;
 
 ```javascript
 before: model({
-  fields: { id: identifier(), name: title() },
+  fields: { id: identifier(digits()), name: title() },
 }),
 after: model({
-  fields: { id: identifier(), name: title(), priority: count(min(1)) },
+  fields: {
+    id: identifier(digits()),
+    name: title(),
+    priority: count(min(1)),
+  },
 }),
 ```
 
@@ -114,11 +118,11 @@ commit;
 
 ```javascript
 before: model({
-  fields: { id: identifier(), name: title() },
+  fields: { id: identifier(digits()), name: title() },
 }),
 after: model({
   fields: {
-    id: identifier(),
+    id: identifier(digits()),
     name: title(),
     startAmount: money(min(0), defaultsTo(0)),
   },
@@ -157,10 +161,14 @@ commit;
 
 ```javascript
 before: model({
-  fields: { id: identifier(), name: title(), amount: money(min(0)) },
+  fields: { id: identifier(digits()), name: title(), amount: money(min(0)) },
 }),
 after: model({
-  fields: { id: identifier(), name: title(), targetAmount: money(min(0)) },
+  fields: {
+    id: identifier(digits()),
+    name: title(),
+    targetAmount: money(min(0)),
+  },
 }),
 ```
 
@@ -210,10 +218,10 @@ commit;
 
 ```javascript
 before: model({
-  fields: { id: identifier(), name: title() },
+  fields: { id: identifier(digits()), name: title() },
 }),
 after: model({
-  fields: { id: identifier(), name: title(maxLength(20)) },
+  fields: { id: identifier(digits()), name: title(maxLength(20)) },
 }),
 ```
 
@@ -252,14 +260,14 @@ commit;
 ```javascript
 before: model({
   fields: {
-    id: identifier(),
+    id: identifier(digits()),
     name: title(),
     notes: text(maxLength(1000), optional()),
   },
 }),
 after: model({
   fields: {
-    id: identifier(),
+    id: identifier(digits()),
     name: title(),
     notes: text(maxLength(1000)),
   },
@@ -306,13 +314,13 @@ commit;
 ```javascript
 before: model({
   fields: {
-    id: identifier(),
+    id: identifier(digits()),
     name: title(),
     color: choice(["red", "blue"], optional()),
   },
 }),
 after: model({
-  fields: { id: identifier(), name: title() },
+  fields: { id: identifier(digits()), name: title() },
 }),
 ```
 
@@ -360,14 +368,14 @@ commit;
 ```javascript
 before: model({
   fields: {
-    id: identifier(),
+    id: identifier(digits()),
     startDate: date(),
     targetDate: date(),
   },
 }),
 after: model({
   fields: {
-    id: identifier(),
+    id: identifier(digits()),
     startDate: date(),
     targetDate: date(),
   },
@@ -411,10 +419,18 @@ commit;
 
 ```javascript
 before: model({
-  fields: { id: identifier(), name: title(), yearlyAmount: money(min(0)) },
+  fields: {
+    id: identifier(digits()),
+    name: title(),
+    yearlyAmount: money(min(0)),
+  },
 }),
 after: model({
-  fields: { id: identifier(), name: title(), monthlyAmount: money(min(0)) },
+  fields: {
+    id: identifier(digits()),
+    name: title(),
+    monthlyAmount: money(min(0)),
+  },
 }),
 ```
 
@@ -461,7 +477,7 @@ It can't be undone, except from a backup: the deleted field was required, and it
 ```javascript
 before: model({
   fields: {
-    id: identifier(),
+    id: identifier(digits()),
     title: title(),
     begins: date(),
     ends: date(),
@@ -472,7 +488,7 @@ before: model({
 }),
 after: model({
   fields: {
-    id: identifier(),
+    id: identifier(digits()),
     name: title(maxLength(100)),
     startDate: date(),
     targetDate: date(),

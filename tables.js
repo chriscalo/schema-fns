@@ -12,7 +12,7 @@ export function describeTables(models) {
   return Object.fromEntries(Object.entries(models).map(([ name, model ]) => {
     const { fields, rules } = model.describe();
     const columns = Object.entries(fields).map(([ fieldName, field ]) => {
-      const facts = (field.digits ? digitsFacts : columnFacts)
+      const facts = (field.digits || field.uuid ? idFacts : columnFacts)
         .filter((fact) => field[fact] !== undefined);
       return [
         fieldName,
@@ -29,9 +29,10 @@ const columnFacts = [
   "minimum", "greaterThan", "maximum", "decimalPlaces", "values",
 ];
 
-// An ID is text in the model and a whole number in the database, so its length
-// as text doesn't apply there.
-const digitsFacts = ["type", "digits", "identifier", "optional", "default"];
+// A database has its own kind of column for these, so no other limit applies.
+const idFacts = [
+  "type", "digits", "uuid", "identifier", "optional", "default",
+];
 
 /**
  * Turns a row from a database into what the model expects. Databases disagree
@@ -91,7 +92,8 @@ export function createTable(name, table, engine, writtenName = name) {
 
 export function columnDefinition(name, column, engine) {
   if (column.identifier) {
-    return `${engine.identifier} ${engine.primaryKey}`;
+    const primaryKey = column.digits ? engine.countedKey : "primary key";
+    return `${identifierType(name, column, engine)} ${primaryKey}`;
   }
   const parts = [
     columnType(name, column, engine),
@@ -103,12 +105,25 @@ export function columnDefinition(name, column, engine) {
   return parts.join(" ");
 };
 
+/** A database counts up an ID made of digits. The app makes any other kind. */
+export function identifierType(name, column, engine) {
+  return column.digits ?
+    engine.countedUp :
+    `${columnType(name, column, engine)} not null`;
+};
+
 export function columnType(name, column, engine) {
-  const makeType = engine.types[column.digits ? "digits" : column.type];
+  const makeType = engine.types[kindOfColumn(column)];
   if (!makeType) {
     throw new TypeError(`${name}: no column can hold a ${column.type}.`);
   }
   return makeType(column);
+};
+
+export function kindOfColumn({ digits, uuid, type }) {
+  if (digits) return "digits";
+  if (uuid) return "uuid";
+  return type;
 };
 
 export function checkDefinition({ name, condition }, { quote }) {
@@ -145,8 +160,8 @@ export function tableChecks(tableName, { columns, rules }, engine) {
 const longestName = 63;
 
 function columnCondition(name, column, engine) {
-  if (column.identifier) return null;
-  if (column.digits) return `${name} > 0`;
+  if (column.digits) return column.identifier ? null : `${name} > 0`;
+  if (column.uuid) return engine.uuidCondition(name);
   const { type, minLength = 1, minimum, greaterThan, maximum, values } = column;
   const conditions = [];
   if (type === "text" && !values) {

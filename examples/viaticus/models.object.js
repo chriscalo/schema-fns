@@ -1,7 +1,7 @@
 // Every Viaticus model, written as objects.
 
 import {
-  model, identifier, reference, text, date, boolean, choice, webAddress,
+  model, identifier, reference, digits, text, date, boolean, choice, webAddress,
   emailAddress, optional, outputOnly, immutable, inputOnly, defaultsTo,
   minLength, maxLength, min, max, moreThan, dateOrderRule, comparisonRule,
 } from "#/model.js";
@@ -12,8 +12,8 @@ import {
 
 export const Account = model({
   fields: {
-    id: identifier(),
-    userID: reference(outputOnly()),
+    id: identifier(digits()),
+    userID: reference(digits(), outputOnly()),
     name: title(),
     include: boolean(outputOnly()),
     type: choice(["ASSET", "LIABILITY"]),
@@ -24,8 +24,8 @@ export const Account = model({
 
 export const Expense = model({
   fields: {
-    id: identifier(),
-    userID: reference(outputOnly()),
+    id: identifier(digits()),
+    userID: reference(digits(), outputOnly()),
     name: title(),
     include: boolean(outputOnly()),
     movingAverageDays: count(min(1)),
@@ -34,8 +34,8 @@ export const Expense = model({
 
 export const Goal = model({
   fields: {
-    id: identifier(),
-    userID: reference(outputOnly()),
+    id: identifier(digits()),
+    userID: reference(digits(), outputOnly()),
     name: title(),
     include: boolean(outputOnly()),
     startDate: date(),
@@ -53,8 +53,8 @@ export const Goal = model({
 
 export const Investment = model({
   fields: {
-    id: identifier(),
-    userID: reference(outputOnly()),
+    id: identifier(digits()),
+    userID: reference(digits(), outputOnly()),
     name: title(),
     include: boolean(outputOnly()),
     cashBalance: money(defaultsTo(0)),
@@ -63,8 +63,8 @@ export const Investment = model({
 
 export const Holding = model({
   fields: {
-    id: identifier(),
-    investmentID: reference(immutable()),
+    id: identifier(digits()),
+    investmentID: reference(digits(), immutable()),
     symbol: text(maxLength(8)),
     acquisitionDate: date(outputOnly(), optional()),
     acquisitionPrice: money(),
@@ -74,8 +74,8 @@ export const Holding = model({
 
 export const Transaction = model({
   fields: {
-    id: identifier(),
-    userID: reference(outputOnly()),
+    id: identifier(digits()),
+    userID: reference(digits(), outputOnly()),
     date: date(),
     description: title(),
     account: accountName(),
@@ -88,8 +88,8 @@ export const Transaction = model({
 
 export const ImportedTransaction = model({
   fields: {
-    id: identifier(),
-    userID: reference(outputOnly()),
+    id: identifier(digits()),
+    userID: reference(digits(), outputOnly()),
     date: date(),
     description: title(),
     account: accountName(),
@@ -100,8 +100,8 @@ export const ImportedTransaction = model({
 
 export const Reminder = model({
   fields: {
-    id: identifier(),
-    userID: reference(outputOnly()),
+    id: identifier(digits()),
+    userID: reference(digits(), outputOnly()),
     description: title(),
     account: accountName(optional()),
     amount: transactionAmount(optional()),
@@ -115,8 +115,8 @@ export const Reminder = model({
 
 export const Task = model({
   fields: {
-    id: identifier(),
-    userID: reference(outputOnly()),
+    id: identifier(digits()),
+    userID: reference(digits(), outputOnly()),
     name: title(outputOnly()),
     description: text(maxLength(2048), outputOnly()),
     dueDate: date(outputOnly(), optional()),
@@ -126,7 +126,7 @@ export const Task = model({
 
 export const User = model({
   fields: {
-    id: identifier(),
+    id: identifier(digits()),
     username: text(minLength(3), maxLength(20)),
     password: text(minLength(8), maxLength(128), inputOnly()),
     firstName: text(maxLength(20), optional()),

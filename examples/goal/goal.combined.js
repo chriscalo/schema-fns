@@ -1,12 +1,12 @@
 import {
-  Model, identifier, reference, text, date, optional, outputOnly, immutable,
-  defaultsTo, maxLength, min, dateOrderRule, comparisonRule,
+  Model, identifier, reference, digits, text, date, optional, outputOnly,
+  immutable, defaultsTo, maxLength, min, dateOrderRule, comparisonRule,
 } from "#/model.js";
 import { title, money } from "#/examples/viaticus/kinds.js";
 
 export class Goal extends Model {
-  id = identifier();
-  accountID = reference(immutable());
+  id = identifier(digits());
+  accountID = reference(digits(), immutable());
   name = title();
   startDate = date();
   startAmount = money(min(0), defaultsTo(0));

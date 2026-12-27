@@ -6,8 +6,8 @@ Copied from [`examples/viaticus/models.combined.js`](/examples/viaticus/models.c
 
 ```javascript
 export class Account extends Model {
-  id = identifier();
-  userID = reference(outputOnly());
+  id = identifier(digits());
+  userID = reference(digits(), outputOnly());
   name = title();
   include = boolean(outputOnly());
   type = choice(["ASSET", "LIABILITY"]);
@@ -20,8 +20,8 @@ export class Account extends Model {
 
 ```javascript
 export class Expense extends Model {
-  id = identifier();
-  userID = reference(outputOnly());
+  id = identifier(digits());
+  userID = reference(digits(), outputOnly());
   name = title();
   include = boolean(outputOnly());
   movingAverageDays = count(min(1));
@@ -32,8 +32,8 @@ export class Expense extends Model {
 
 ```javascript
 export class Goal extends Model {
-  id = identifier();
-  userID = reference(outputOnly());
+  id = identifier(digits());
+  userID = reference(digits(), outputOnly());
   name = title();
   include = boolean(outputOnly());
   startDate = date();
@@ -51,8 +51,8 @@ export class Goal extends Model {
 
 ```javascript
 export class Investment extends Model {
-  id = identifier();
-  userID = reference(outputOnly());
+  id = identifier(digits());
+  userID = reference(digits(), outputOnly());
   name = title();
   include = boolean(outputOnly());
   cashBalance = money(defaultsTo(0));
@@ -63,8 +63,8 @@ export class Investment extends Model {
 
 ```javascript
 export class Holding extends Model {
-  id = identifier();
-  investmentID = reference(immutable());
+  id = identifier(digits());
+  investmentID = reference(digits(), immutable());
   symbol = text(maxLength(8));
   acquisitionDate = date(outputOnly(), optional());
   acquisitionPrice = money();
@@ -76,8 +76,8 @@ export class Holding extends Model {
 
 ```javascript
 export class Transaction extends Model {
-  id = identifier();
-  userID = reference(outputOnly());
+  id = identifier(digits());
+  userID = reference(digits(), outputOnly());
   date = date();
   description = title();
   account = accountName();
@@ -92,8 +92,8 @@ export class Transaction extends Model {
 
 ```javascript
 export class ImportedTransaction extends Model {
-  id = identifier();
-  userID = reference(outputOnly());
+  id = identifier(digits());
+  userID = reference(digits(), outputOnly());
   date = date();
   description = title();
   account = accountName();
@@ -106,8 +106,8 @@ export class ImportedTransaction extends Model {
 
 ```javascript
 export class Reminder extends Model {
-  id = identifier();
-  userID = reference(outputOnly());
+  id = identifier(digits());
+  userID = reference(digits(), outputOnly());
   description = title();
   account = accountName(optional());
   amount = transactionAmount(optional());
@@ -123,8 +123,8 @@ export class Reminder extends Model {
 
 ```javascript
 export class Task extends Model {
-  id = identifier();
-  userID = reference(outputOnly());
+  id = identifier(digits());
+  userID = reference(digits(), outputOnly());
   name = title(outputOnly());
   description = text(maxLength(2048), outputOnly());
   dueDate = date(outputOnly(), optional());
@@ -136,7 +136,7 @@ export class Task extends Model {
 
 ```javascript
 export class User extends Model {
-  id = identifier();
+  id = identifier(digits());
   username = text(minLength(3), maxLength(20));
   password = text(minLength(8), maxLength(128), inputOnly());
   firstName = text(maxLength(20), optional());

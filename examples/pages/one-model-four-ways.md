@@ -6,8 +6,8 @@ All four make the same model. Imports are left out.
 
 ```javascript
 export const Goal = model(
-  field("id", identifier()),
-  field("accountID", reference(), immutable()),
+  field("id", identifier(digits())),
+  field("accountID", reference(), digits(), immutable()),
   field("name", title()),
   field("startDate", date()),
   field("startAmount", money(), min(0), defaultsTo(0)),
@@ -29,8 +29,8 @@ export const Goal = model(
 ```javascript
 export const Goal = model({
   fields: {
-    id: identifier(),
-    accountID: reference(immutable()),
+    id: identifier(digits()),
+    accountID: reference(digits(), immutable()),
     name: title(),
     startDate: date(),
     startAmount: money(min(0), defaultsTo(0)),
@@ -51,8 +51,8 @@ export const Goal = model({
 
 ```javascript
 export class Goal extends Model {
-  id = new IdentifierField();
-  accountID = new ReferenceField(immutable());
+  id = new IdentifierField(digits());
+  accountID = new ReferenceField(digits(), immutable());
   name = new TitleField();
   startDate = new DateField();
   startAmount = new MoneyField(min(0), defaultsTo(0));
@@ -74,8 +74,8 @@ export class Goal extends Model {
 
 ```javascript
 export class Goal extends Model {
-  id = identifier();
-  accountID = reference(immutable());
+  id = identifier(digits());
+  accountID = reference(digits(), immutable());
   name = title();
   startDate = date();
   startAmount = money(min(0), defaultsTo(0));

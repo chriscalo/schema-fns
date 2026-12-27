@@ -69,6 +69,7 @@ export class EvenNumberField extends NumberField {
 
 - **Any field:** `optional()`, `defaultsTo(value)`, `outputOnly()`, `immutable()`, `inputOnly()`
 - **Text:** `minLength(n)`, `maxLength(n)`
+- **IDs:** `digits()`, for one that a database counts up, or `uuid()`, for one that the app makes
 - **Numbers:** `min(n)`, `max(n)`, `moreThan(n)`, `decimalPlaces(n)`
 
 A field is required unless it says `optional()` or `defaultsTo()`.

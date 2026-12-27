@@ -5,8 +5,9 @@ import { suite, test } from "node:test";
 import assert from "node:assert/strict";
 import * as fc from "fast-check";
 import {
-  model, identifier, text, date, boolean, choice, optional, defaultsTo,
-  maxLength, min, max, moreThan, decimal, decimalPlaces, dateOrderRule,
+  model, identifier, reference, uuid, digits, text, date, boolean, choice,
+  optional, defaultsTo, maxLength, min, max, moreThan, decimal, decimalPlaces,
+  dateOrderRule,
 } from "#/model.js";
 import {
   createTables, describeTables, fromDatabase, mysql, postgres,
@@ -31,7 +32,9 @@ for (const { engine, open } of databases) {
     
     test("renames, adds, and deletes whole tables", async function () {
       const database = await open();
-      const small = model({ fields: { id: identifier(), name: title() } });
+      const small = model({
+        fields: { id: identifier(digits()), name: title() },
+      });
       const before = { Goal: small, Old: small };
       const after = { Target: small, New: small };
       const migration = plan(before, after, engine, {
@@ -48,6 +51,33 @@ for (const { engine, open } of databases) {
         withoutIndexes(await database.describe()),
         withoutIndexes(await describeNew(open, engine, after)),
       );
+      await database.close();
+    });
+    
+    test("keeps IDs that the app made", async function () {
+      const id = "0198de82-b5d7-72d7-94b0-9cc6915d0ede";
+      const parentID = "9b2f6c1e-1c55-4d0b-8a57-3f0d2c9f7a11";
+      const fields = {
+        id: identifier(uuid()),
+        parentID: reference(uuid()),
+        name: title(),
+      };
+      const before = model({ fields });
+      const after = model({
+        fields: { ...fields, name: title(maxLength(20)), size: count() },
+      });
+      const migration = plan({ Goal: before }, { Goal: after }, engine, {
+        fill: { "Goal.size": 1 },
+      });
+      const database = await open();
+      await database.run(createTables({ Goal: before }, engine));
+      const row = { id, parentID, name: "Boat" };
+      await insert(database, engine, "Goal", row);
+      await assert.rejects(insert(database, engine, "Goal", row));
+      await database.run(migration.apply);
+      await assertSameAsNew(database, open, engine, { Goal: after });
+      const [ found ] = await readRows(database, engine, "Goal", after);
+      assert.deepEqual({ ...after.from(found) }, { ...row, size: 1 });
       await database.close();
     });
     
@@ -166,6 +196,15 @@ suite("what a migration has to be told", function () {
     );
   });
   
+  test("a different kind of ID", function () {
+    const before = model({ fields: { id: identifier(digits()) } });
+    const after = model({ fields: { id: identifier(uuid()) } });
+    assert.throws(
+      () => plan({ Goal: before }, { Goal: after }, postgres),
+      /Goal\.id changes from digits to uuid/,
+    );
+  });
+  
   test("an answer that doesn't match the models", function () {
     const { before, after } = changes.renameField;
     const answers = [
@@ -246,7 +285,7 @@ function oneOf(options) {
 function toModel(fields) {
   const made = Object.entries(fields).map(([ name, make ]) => [name, make()]);
   return model({
-    fields: { id: identifier(), ...Object.fromEntries(made) },
+    fields: { id: identifier(digits()), ...Object.fromEntries(made) },
     rules: fields.rules ?? {},
   });
 }

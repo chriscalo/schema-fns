@@ -6,8 +6,8 @@ Copied from [`examples/viaticus/models.functions.js`](/examples/viaticus/models.
 
 ```javascript
 export const Account = model(
-  field("id", identifier()),
-  field("userID", reference(), outputOnly()),
+  field("id", identifier(digits())),
+  field("userID", reference(), digits(), outputOnly()),
   field("name", title()),
   field("include", boolean(), outputOnly()),
   field("type", choice(["ASSET", "LIABILITY"])),
@@ -20,8 +20,8 @@ export const Account = model(
 
 ```javascript
 export const Expense = model(
-  field("id", identifier()),
-  field("userID", reference(), outputOnly()),
+  field("id", identifier(digits())),
+  field("userID", reference(), digits(), outputOnly()),
   field("name", title()),
   field("include", boolean(), outputOnly()),
   field("movingAverageDays", count(), min(1)),
@@ -32,8 +32,8 @@ export const Expense = model(
 
 ```javascript
 export const Goal = model(
-  field("id", identifier()),
-  field("userID", reference(), outputOnly()),
+  field("id", identifier(digits())),
+  field("userID", reference(), digits(), outputOnly()),
   field("name", title()),
   field("include", boolean(), outputOnly()),
   field("startDate", date()),
@@ -54,8 +54,8 @@ export const Goal = model(
 
 ```javascript
 export const Investment = model(
-  field("id", identifier()),
-  field("userID", reference(), outputOnly()),
+  field("id", identifier(digits())),
+  field("userID", reference(), digits(), outputOnly()),
   field("name", title()),
   field("include", boolean(), outputOnly()),
   field("cashBalance", money(), defaultsTo(0)),
@@ -66,8 +66,8 @@ export const Investment = model(
 
 ```javascript
 export const Holding = model(
-  field("id", identifier()),
-  field("investmentID", reference(), immutable()),
+  field("id", identifier(digits())),
+  field("investmentID", reference(), digits(), immutable()),
   field("symbol", text(), maxLength(8)),
   field("acquisitionDate", date(), outputOnly(), optional()),
   field("acquisitionPrice", money()),
@@ -79,8 +79,8 @@ export const Holding = model(
 
 ```javascript
 export const Transaction = model(
-  field("id", identifier()),
-  field("userID", reference(), outputOnly()),
+  field("id", identifier(digits())),
+  field("userID", reference(), digits(), outputOnly()),
   field("date", date()),
   field("description", title()),
   field("account", accountName()),
@@ -95,8 +95,8 @@ export const Transaction = model(
 
 ```javascript
 export const ImportedTransaction = model(
-  field("id", identifier()),
-  field("userID", reference(), outputOnly()),
+  field("id", identifier(digits())),
+  field("userID", reference(), digits(), outputOnly()),
   field("date", date()),
   field("description", title()),
   field("account", accountName()),
@@ -109,8 +109,8 @@ export const ImportedTransaction = model(
 
 ```javascript
 export const Reminder = model(
-  field("id", identifier()),
-  field("userID", reference(), outputOnly()),
+  field("id", identifier(digits())),
+  field("userID", reference(), digits(), outputOnly()),
   field("description", title()),
   field("account", accountName(), optional()),
   field("amount", transactionAmount(), optional()),
@@ -126,8 +126,8 @@ export const Reminder = model(
 
 ```javascript
 export const Task = model(
-  field("id", identifier()),
-  field("userID", reference(), outputOnly()),
+  field("id", identifier(digits())),
+  field("userID", reference(), digits(), outputOnly()),
   field("name", title(), outputOnly()),
   field("description", text(), maxLength(2048), outputOnly()),
   field("dueDate", date(), outputOnly(), optional()),
@@ -139,7 +139,7 @@ export const Task = model(
 
 ```javascript
 export const User = model(
-  field("id", identifier()),
+  field("id", identifier(digits())),
   field("username", text(), minLength(3), maxLength(20)),
   field("password", text(), minLength(8), maxLength(128), inputOnly()),
   field("firstName", text(), maxLength(20), optional()),

@@ -2,11 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Validator, ValidationError } from "#/schema.js";
 import {
-  Model, model, field, rule, kind, identifier, text, wholeNumber, decimal,
-  date, choice, optional, immutable, outputOnly, defaultsTo, minLength,
+  Model, model, field, rule, kind, identifier, digits, uuid, text, wholeNumber,
+  decimal, date, choice, optional, immutable, outputOnly, defaultsTo, minLength,
   maxLength, min, max, decimalPlaces, dateOrderRule, comparisonRule,
-  IdentifierField, TextField,
-  NumberField,
+  IdentifierField, TextField, NumberField,
 } from "#/model.js";
 import { Goal as FunctionsGoal } from "#/examples/goal/goal.functions.js";
 import { Goal as ObjectGoal } from "#/examples/goal/goal.object.js";
@@ -230,54 +229,69 @@ test("a mistake in a model is an error the first time it's used", async (t) => {
     ],
     "two identifiers": [
       /this has 2/,
-      { fields: { id: identifier(), other: identifier() } },
+      { fields: { id: identifier(digits()), other: identifier(digits()) } },
     ],
     "a field without a kind": [
       /size: a field needs a kind/,
-      { fields: { id: identifier(), size: optional() } },
+      { fields: { id: identifier(digits()), size: optional() } },
     ],
     "something that isn't a field": [
       /size: this has to be a kind of field, such as text\(\), or a rule/,
-      { fields: { id: identifier(), size: text } },
+      { fields: { id: identifier(digits()), size: text } },
     ],
     "a name that every model has": [
       /patch: every model already has that name/,
-      { fields: { id: identifier(), patch: text() } },
+      { fields: { id: identifier(digits()), patch: text() } },
     ],
     "a field the server sets that's immutable": [
       /only for a field that the caller sets/,
-      { fields: { id: identifier(), size: text(immutable(), outputOnly()) } },
+      {
+        fields: {
+          id: identifier(digits()),
+          size: text(immutable(), outputOnly()),
+        },
+      },
     ],
     "two types that disagree": [
       /can't be both/,
-      { fields: { id: identifier(), size: text(min(1)) } },
+      { fields: { id: identifier(digits()), size: text(min(1)) } },
     ],
     "a default that breaks its own checks": [
       hasValidationErrors,
-      { fields: { id: identifier(), size: decimal(min(1), defaultsTo(0)) } },
+      {
+        fields: {
+          id: identifier(digits()),
+          size: decimal(min(1), defaultsTo(0)),
+        },
+      },
     ],
     "a rule for a field that isn't there": [
       /inOrder: endDate isn't a field/,
       {
-        fields: { id: identifier(), startDate: date() },
+        fields: { id: identifier(digits()), startDate: date() },
         rules: { inOrder: dateOrderRule("startDate", "endDate") },
       },
     ],
     "a rule for the wrong type": [
       /compares a number, but startDate is a date/,
       {
-        fields: { id: identifier(), startDate: date() },
+        fields: { id: identifier(digits()), startDate: date() },
         rules: { inOrder: comparisonRule("startDate", "<", "startDate") },
       },
     ],
     "a field class given something that isn't a check": [
       /name: this has to be a kind of field/,
-      { fields: { id: identifier(), name: new TextField({ maxLength: 5 }) } },
+      {
+        fields: {
+          id: identifier(digits()),
+          name: new TextField({ maxLength: 5 }),
+        },
+      },
     ],
     "a field and a rule with the same name": [
       /low is in the model twice/,
       {
-        fields: { id: identifier(), low: decimal(), high: decimal() },
+        fields: { id: identifier(digits()), low: decimal(), high: decimal() },
         rules: { low: comparisonRule("low", "<", "high") },
       },
     ],
@@ -309,13 +323,13 @@ test("a mistake in a model is an error the first time it's used", async (t) => {
 
 test("a list of parts makes the same model as an object", function () {
   const parts = model(
-    field("id", identifier()),
+    field("id", identifier(digits())),
     field("low", decimal()),
     field("high", decimal()),
     rule("inOrder", comparisonRule("low", "<=", "high")),
   );
   const object = model({
-    fields: { id: identifier(), low: decimal(), high: decimal() },
+    fields: { id: identifier(digits()), low: decimal(), high: decimal() },
     rules: { inOrder: comparisonRule("low", "<=", "high") },
   });
   assert.deepEqual(parts.describe(), object.describe());
@@ -324,7 +338,7 @@ test("a list of parts makes the same model as an object", function () {
 test("a field takes the strictest of its checks", function () {
   const { fields } = model({
     fields: {
-      id: identifier(),
+      id: identifier(digits()),
       code: text(maxLength(10), maxLength(5)),
       size: kind(choice(["S", "M", "L"]))(choice(["M", "L", "XL"])),
     },
@@ -337,7 +351,7 @@ test("an app can make its own kinds of field", function () {
   const title = kind(text(), maxLength(100));
   const { fields } = model({
     fields: {
-      id: identifier(),
+      id: identifier(digits()),
       name: title(),
       subtitle: title(minLength(3), optional()),
     },
@@ -358,7 +372,7 @@ test("an app can write its own field class", function () {
     static checks = [decimalPlaces(0), even()];
   }
   class Table extends Model {
-    id = new IdentifierField();
+    id = new IdentifierField(digits());
     seats = new EvenNumberField(max(12));
   }
   
@@ -376,16 +390,34 @@ test("a check written as a plain function still runs", function () {
     if (value % 2 !== 0) throw new ValidationError("Must be even");
   });
   const Table = model({
-    fields: { id: identifier(), seats: wholeNumber(isEven) },
+    fields: { id: identifier(digits()), seats: wholeNumber(isEven) },
   });
   assert.deepEqual(problems(Table, "create", { seats: 3 }), [
     "seats: Must be even",
   ]);
 });
 
+test("a model says what its IDs look like", function () {
+  const id = "0198de82-b5d7-72d7-94b0-9cc6915d0ede";
+  const samples = {
+    counted: [identifier(digits()), ["1", "9".repeat(18)], [
+      1, 0, "0", "042", "-1", "1.5", "9".repeat(19), id, "", null,
+    ]],
+    random: [identifier(uuid()), [id], [
+      id.toUpperCase(), id.slice(1), `${id}0`, "42", 42, "", null,
+    ]],
+    any: [identifier(), ["42", id, "clay-march"], [42, "", null]],
+  };
+  for (const [ kindOfID, good, bad ] of Object.values(samples)) {
+    const Book = model({ fields: { id: kindOfID } });
+    for (const value of good) assert.equal(Book.from({ id: value }).id, value);
+    for (const value of bad) assert.throws(() => Book.from({ id: value }));
+  }
+});
+
 test("a field can be called name or description", function () {
   class Book extends Model {
-    id = identifier();
+    id = identifier(digits());
     name = text();
     description = text(optional());
   }
@@ -399,7 +431,7 @@ test("a field can be called name or description", function () {
 
 test("a class that has a constructor still can't be made with new", () => {
   class Book extends Model {
-    id = identifier();
+    id = identifier(digits());
     
     constructor(...values) {
       super(...values);

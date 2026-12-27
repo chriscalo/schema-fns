@@ -3,7 +3,8 @@
 // already there, it stops and says what it needs to be told.
 
 import {
-  checkDefinition, columnDefinition, columnType, createTable, tableChecks,
+  checkDefinition, columnDefinition, columnType, createTable, identifierType,
+  kindOfColumn, tableChecks,
 } from "./tables.js";
 
 /**
@@ -111,8 +112,8 @@ function findQuestions(before, after, answers) {
     }
     
     for (const column of columns.kept) {
-      const oldType = oldColumns[column.from].type;
-      const newType = newColumns[column.to].type;
+      const oldType = kindOfColumn(oldColumns[column.from]);
+      const newType = kindOfColumn(newColumns[column.to]);
       if (oldType === newType) continue;
       questions.push(
         `${to}.${column.to} changes from ${oldType} to ${newType}. Give ` +
@@ -354,7 +355,7 @@ function writeForMySQL(change) {
   function changeColumn({ from, to }) {
     const column = newTable.columns[to];
     const definition = column.identifier ?
-      engine.identifier :
+      identifierType(to, column, engine) :
       columnDefinition(to, column, engine);
     return from === to ?
       `modify column ${quote(to)} ${definition}` :
@@ -385,7 +386,9 @@ function writeForSQLite(change) {
       `select ${copied.map(([ name, value ]) => value).join(", ")}`,
       `from ${quote(oldName)};`,
     ].join("\n"),
-    ...keepLastID(literal(oldName), literal(temporaryName)),
+    ...(isCountedUp(newTable) ?
+      keepLastID(literal(oldName), literal(temporaryName)) :
+      []),
     `drop table ${quote(oldName)};`,
     `alter table ${quote(temporaryName)} rename to ${quote(newName)};`,
   ];
@@ -395,6 +398,12 @@ function writeForSQLite(change) {
       value.calculate(quote(value.name)) :
       literal(value);
   }
+}
+
+function isCountedUp({ columns }) {
+  return Object.values(columns).some((column) => {
+    return column.identifier && column.digits;
+  });
 }
 
 // SQLite remembers the last ID it gave out under the name of the table.

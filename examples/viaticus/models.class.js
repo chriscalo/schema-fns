@@ -3,9 +3,8 @@
 import {
   Model, IdentifierField, ReferenceField, TextField, WebAddressField,
   EmailAddressField, DateField, BooleanField, ChoiceField, DateOrderRule,
-  ComparisonRule,
-  optional, outputOnly, immutable, inputOnly, defaultsTo, minLength, maxLength,
-  min, max, moreThan,
+  ComparisonRule, digits, optional, outputOnly, immutable, inputOnly,
+  defaultsTo, minLength, maxLength, min, max, moreThan,
 } from "#/model.js";
 import {
   TitleField, AccountNameField, CategoryNameField, TransactionTypeField,
@@ -14,8 +13,8 @@ import {
 } from "./field-classes.js";
 
 export class Account extends Model {
-  id = new IdentifierField();
-  userID = new ReferenceField(outputOnly());
+  id = new IdentifierField(digits());
+  userID = new ReferenceField(digits(), outputOnly());
   name = new TitleField();
   include = new BooleanField(outputOnly());
   type = new ChoiceField(["ASSET", "LIABILITY"]);
@@ -24,16 +23,16 @@ export class Account extends Model {
 };
 
 export class Expense extends Model {
-  id = new IdentifierField();
-  userID = new ReferenceField(outputOnly());
+  id = new IdentifierField(digits());
+  userID = new ReferenceField(digits(), outputOnly());
   name = new TitleField();
   include = new BooleanField(outputOnly());
   movingAverageDays = new CountField(min(1));
 };
 
 export class Goal extends Model {
-  id = new IdentifierField();
-  userID = new ReferenceField(outputOnly());
+  id = new IdentifierField(digits());
+  userID = new ReferenceField(digits(), outputOnly());
   name = new TitleField();
   include = new BooleanField(outputOnly());
   startDate = new DateField();
@@ -47,16 +46,16 @@ export class Goal extends Model {
 };
 
 export class Investment extends Model {
-  id = new IdentifierField();
-  userID = new ReferenceField(outputOnly());
+  id = new IdentifierField(digits());
+  userID = new ReferenceField(digits(), outputOnly());
   name = new TitleField();
   include = new BooleanField(outputOnly());
   cashBalance = new MoneyField(defaultsTo(0));
 };
 
 export class Holding extends Model {
-  id = new IdentifierField();
-  investmentID = new ReferenceField(immutable());
+  id = new IdentifierField(digits());
+  investmentID = new ReferenceField(digits(), immutable());
   symbol = new TextField(maxLength(8));
   acquisitionDate = new DateField(outputOnly(), optional());
   acquisitionPrice = new MoneyField();
@@ -64,8 +63,8 @@ export class Holding extends Model {
 };
 
 export class Transaction extends Model {
-  id = new IdentifierField();
-  userID = new ReferenceField(outputOnly());
+  id = new IdentifierField(digits());
+  userID = new ReferenceField(digits(), outputOnly());
   date = new DateField();
   description = new TitleField();
   account = new AccountNameField();
@@ -76,8 +75,8 @@ export class Transaction extends Model {
 };
 
 export class ImportedTransaction extends Model {
-  id = new IdentifierField();
-  userID = new ReferenceField(outputOnly());
+  id = new IdentifierField(digits());
+  userID = new ReferenceField(digits(), outputOnly());
   date = new DateField();
   description = new TitleField();
   account = new AccountNameField();
@@ -86,8 +85,8 @@ export class ImportedTransaction extends Model {
 };
 
 export class Reminder extends Model {
-  id = new IdentifierField();
-  userID = new ReferenceField(outputOnly());
+  id = new IdentifierField(digits());
+  userID = new ReferenceField(digits(), outputOnly());
   description = new TitleField();
   account = new AccountNameField(optional());
   amount = new TransactionAmountField(optional());
@@ -99,8 +98,8 @@ export class Reminder extends Model {
 };
 
 export class Task extends Model {
-  id = new IdentifierField();
-  userID = new ReferenceField(outputOnly());
+  id = new IdentifierField(digits());
+  userID = new ReferenceField(digits(), outputOnly());
   name = new TitleField(outputOnly());
   description = new TextField(maxLength(2048), outputOnly());
   dueDate = new DateField(outputOnly(), optional());
@@ -108,7 +107,7 @@ export class Task extends Model {
 };
 
 export class User extends Model {
-  id = new IdentifierField();
+  id = new IdentifierField(digits());
   username = new TextField(minLength(3), maxLength(20));
   password = new TextField(minLength(8), maxLength(128), inputOnly());
   firstName = new TextField(maxLength(20), optional());

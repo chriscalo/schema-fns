@@ -1,12 +1,13 @@
 import {
-  model, field, rule, identifier, reference, text, date, optional, outputOnly,
-  immutable, defaultsTo, maxLength, min, dateOrderRule, comparisonRule,
+  model, field, rule, identifier, reference, digits, text, date, optional,
+  outputOnly, immutable, defaultsTo, maxLength, min, dateOrderRule,
+  comparisonRule,
 } from "#/model.js";
 import { title, money } from "#/examples/viaticus/kinds.js";
 
 export const Goal = model(
-  field("id", identifier()),
-  field("accountID", reference(), immutable()),
+  field("id", identifier(digits())),
+  field("accountID", reference(), digits(), immutable()),
   field("name", title()),
   field("startDate", date()),
   field("startAmount", money(), min(0), defaultsTo(0)),

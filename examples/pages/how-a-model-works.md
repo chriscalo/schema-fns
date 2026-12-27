@@ -11,7 +11,7 @@ Copied from [`model.js`](/model.js).
  * operation, the inputs in a form, and the table in a database.
  * 
  *     class Goal extends Model {
- *       id = identifier();
+ *       id = identifier(digits());
  *       startDate = date();
  *       targetDate = date();
  *       
@@ -204,13 +204,14 @@ export const webAddress = kind(string.url());
 export const emailAddress = kind(string.email());
 
 /**
- * The ID of another record. It's always text, such as "42", because JavaScript
- * and JSON quietly round a number that's too big.
+ * The record's own ID. It never changes, and it's always text, because
+ * JavaScript and JSON quietly round a number that's too big. A check says what
+ * it looks like: `identifier(digits())` or `identifier(uuid())`.
  */
-export const reference = kind(string(), digits(), string.maxLength(18));
+export const identifier = kind(attribute({ identifier: true }), string());
 
-/** The record's own ID. The server chooses it, and it never changes. */
-export const identifier = kind(attribute({ identifier: true }), reference());
+/** The ID of another record. It takes the same checks. */
+export const reference = kind(string());
 
 export function choice(values, ...more) {
   return schema(oneOf(...values), ...more);
@@ -258,16 +259,37 @@ function attribute(fact) {
 export const { minLength, maxLength } = string;
 export const { min, max, decimalPlaces } = number;
 
-/** A whole number written as text. "042" isn't one, since 42 comes back. */
+/**
+ * A whole number written as text, for an ID that a database counts up. It has
+ * up to 18 digits, which every database can hold. "042" isn't one, since a
+ * database would return it as "42".
+ */
 export function digits() {
   return new Validator(function requireDigits(value) {
-    if (typeof value !== "string" || !/^[1-9][0-9]*$/.test(value)) {
+    if (typeof value !== "string" || !/^[1-9][0-9]{0,17}$/.test(value)) {
       throw new ValidationError({
-        message: 'Value must be digits in text, such as "42"',
+        message: 'Value must be up to 18 digits in text, such as "42"',
         details: { value },
       });
     }
   }).withFacts({ type: String }, { digits: true });
+};
+
+const uuidPattern = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+
+/**
+ * A long random ID that an app can make by itself, with crypto.randomUUID().
+ * It has to be lowercase, since a database would return it that way.
+ */
+export function uuid() {
+  return new Validator(function requireUUID(value) {
+    if (typeof value !== "string" || !uuidPattern.test(value)) {
+      throw new ValidationError({
+        message: "Value must be a UUID in lowercase",
+        details: { value },
+      });
+    }
+  }).withFacts({ type: String }, { uuid: true });
 };
 
 export function moreThan(limit) {
