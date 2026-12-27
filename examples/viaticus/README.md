@@ -1,14 +1,6 @@
 # Sharing between models
 
-This is every kind of record that Viaticus saves, ten in all, written in each style.
-
-- [As functions](../pages/models-as-functions.md)
-- [As objects](../pages/models-as-objects.md)
-- [As classes with field classes](../pages/models-as-classes.md)
-- [As classes that extend `model()`](../pages/models-as-classes-that-extend.md)
-- [As classes with field functions](../pages/models-as-classes-with-functions.md)
-
-The [tests](models.test.js) confirm that they all make the same ten models.
+This is every kind of record that Viaticus saves, ten in all: [every Viaticus model](../pages/every-viaticus-model.md).
 
 ## The rule for sharing
 
