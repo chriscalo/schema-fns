@@ -80,9 +80,9 @@ const anyInput = fc.oneof(
 );
 
 for (const operation of Object.keys(byHand)) {
-  test(`${operation} agrees with the rules written by hand`, function () {
+  test(`${operation} agrees with the rules written by hand`, async function () {
     let accepted = 0;
-    fc.assert(fc.property(anyInput, fc.boolean(), function (input, isTrimmed) {
+    await fc.assert(fc.property(anyInput, fc.boolean(), function (input, isTrimmed) {
       const candidate = isTrimmed ? trim(input, operation) : input;
       const expected = isValidByHand(candidate, operation);
       if (expected) accepted += 1;
@@ -136,7 +136,8 @@ function resultByHand(input, operation) {
   for (const name of byHand[operation].takes) {
     const value = input[name];
     if (operation === "patch" && value === undefined) continue;
-    if (!isEmpty(name, value)) result[name] = value;
+    // -0 means the same as 0, so it's saved as 0.
+    if (!isEmpty(name, value)) result[name] = value === 0 ? 0 : value;
     else result[name] = name === "startAmount" ? 0 : "";
   }
   return result;
@@ -158,7 +159,7 @@ function isID(value) {
 
 function isText(length) {
   return function isShortEnough(value) {
-    return typeof value === "string" && value.length <= length;
+    return typeof value === "string" && Array.from(value).length <= length;
   };
 }
 

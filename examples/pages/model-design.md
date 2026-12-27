@@ -122,7 +122,9 @@ flowchart TD
   D --> E["submitting<br/>sent, waiting for a reply"]
   E -->|"create or update accepted"| F["saved"]
   E -->|"delete accepted"| G["deleted"]
-  E -->|"refused"| H["has errors"]
+  E -->|"refused, something is wrong"| H["has errors"]
+  E -->|"refused, it changed in the store"| K["out of date"]
+  K -->|"start from the newer record"| D
   E -->|"no reply"| I["unconfirmed"]
   I -->|"again, with the same ID"| J["submitting"]
 ```
@@ -133,6 +135,7 @@ flowchart TD
 - **`submitting`:** sent, with no reply yet.
 - **`unconfirmed`:** sent, and the reply never came. It may or may not have been saved. Sending the same submission again, with the same ID, finds out without saving it twice.
 - **`saved`:** the same as what the store last returned.
+- **`out of date`:** the store refused an update, because the record has changed there since this entity started. What was typed is kept, and the newer record is there to compare it with.
 - **`deleted`:** the store no longer has it.
 
 Creating and editing share all of these. They differ only in where they start, which is `empty` or `saved`.
@@ -141,9 +144,15 @@ Creating and editing share all of these. They differ only in where they start, w
 
 **An ID doesn't show that something is saved,** because an app can make an ID before saving. What shows it is a record that came back from the store.
 
-**`saved` means the same as the last record that came back,** and not the same as what the store has now. Someone else may have changed it since. An update has to send which version it started from, so that the store can refuse it if there's a newer one.
+**`saved` means the same as the last record that came back,** and not the same as what the store has now. Someone else may have changed it since. So every record comes with a hash, which is a short fingerprint of all its values. The entity keeps the hash of the record it started from and sends it back with an update. The store makes the hash of what it has now, and refuses the update if the two are different.
 
-[A small version](../fields/entity-states.js) works, with [tests](../fields/entity-states.test.js). It doesn't handle newer versions yet.
+- **The store makes every hash.** The entity only hands it back, so there's one way of making it.
+- **It needs no extra column.** Because a round trip loses nothing, the same record always gives the same hash.
+- **Comparing and saving happen in one transaction,** with the row locked, so nothing can change in between.
+
+A patch may be able to tell that two changes don't conflict, such as when they're to different fields. That's left for later. Until then, a patch is refused the same way.
+
+[A small version](../fields/entity-states.js) works, with [tests](../fields/entity-states.test.js).
 
 ### Checking input
 

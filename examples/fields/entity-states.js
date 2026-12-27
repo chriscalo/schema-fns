@@ -2,20 +2,32 @@
 // its values, the record it started from, and what was submitted. Its state is
 // worked out from those, so it can't contradict them.
 
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+
+/**
+ * A short fingerprint of a record. The store makes it and sends it with each
+ * record, and an entity only hands it back.
+ */
+export function hashOf(record) {
+  const fields = Object.entries(record).sort(([ a ], [ b ]) => a < b ? -1 : 1);
+  return createHash("sha256").update(JSON.stringify(fields)).digest("hex");
+};
 
 export class Entity {
   #check;
   #start;
+  #startHash;
   #isSaved;
   #submission = null;
   #refusal = null;
   #isDeleted = false;
+  #newer = null;
   
   /** `check` returns a list of what's wrong with some values. */
-  constructor({ check, defaults, saved }) {
+  constructor({ check, defaults, saved, hash }) {
     this.#check = check;
     this.#start = saved ?? defaults;
+    this.#startHash = hash;
     this.#isSaved = saved !== undefined;
     this.values = { ...this.#start };
   }
@@ -35,6 +47,7 @@ export class Entity {
     if (this.#isDeleted) return "deleted";
     if (this.#submission?.isLost) return "unconfirmed";
     if (this.#submission) return "submitting";
+    if (this.#newer) return "out of date";
     if (!this.isChanged) return this.#isSaved ? "saved" : "empty";
     return this.errors.length > 0 ? "has errors" : "ready";
   }
@@ -45,6 +58,9 @@ export class Entity {
    */
   submit(operation = this.#isSaved ? "update" : "create") {
     if (this.state === "submitting") throw new Error("Already submitting");
+    if (this.state === "out of date") {
+      throw new Error("Start from the newer record first");
+    }
     if (this.state === "unconfirmed") {
       this.#submission.isLost = false;
     } else {
@@ -52,14 +68,20 @@ export class Entity {
         throw new Error("Can't submit with errors");
       }
       const values = { ...this.values };
-      this.#submission = { id: randomUUID(), operation, values, isLost: false };
+      this.#submission = {
+        id: randomUUID(),
+        operation,
+        values,
+        startedFrom: this.#startHash,
+        isLost: false,
+      };
     }
     const { isLost, ...toSend } = this.#submission;
     return toSend;
   }
   
   /** The store did it. Keeps anything that was typed in the meantime. */
-  succeed(saved) {
+  succeed(saved, hash) {
     const { operation, values: submitted } = this.#submission;
     this.#submission = null;
     if (operation === "delete") {
@@ -69,8 +91,31 @@ export class Entity {
     const typedSince = Object.entries(this.values)
       .filter(([ name, value ]) => value !== submitted[name]);
     this.#start = saved;
+    this.#startHash = hash;
     this.#isSaved = true;
     this.values = { ...saved, ...Object.fromEntries(typedSince) };
+  }
+  
+  /** The store refused it, because the record has changed since the start. */
+  refuseAsOutOfDate(record, hash) {
+    this.#newer = { record, hash };
+    this.#submission = null;
+  }
+  
+  /** What the store has now, while this is out of date. */
+  get newer() {
+    return this.#newer?.record;
+  }
+  
+  /** Starts again from the newer record, and keeps what was changed here. */
+  startFromNewer() {
+    const { record, hash } = this.#newer;
+    const changedHere = Object.entries(this.values)
+      .filter(([ name, value ]) => value !== this.#start[name]);
+    this.#start = record;
+    this.#startHash = hash;
+    this.#newer = null;
+    this.values = { ...record, ...Object.fromEntries(changedHere) };
   }
   
   /** The store refused it, such as when a name is already taken. */
