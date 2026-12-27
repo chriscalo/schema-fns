@@ -273,8 +273,14 @@ export function kind(...checks) {
   }
 };
 
-export const text = kind(string());
-export const wholeNumber = kind(number.integer());
+export const text = kind(string(), savableText());
+
+// Past these limits, JavaScript can't tell one whole number from the next.
+export const wholeNumber = kind(
+  number.integer(),
+  number.min(Number.MIN_SAFE_INTEGER),
+  number.max(Number.MAX_SAFE_INTEGER),
+);
 export const decimal = kind(number.finite());
 export const date = kind(string.isoDate());
 export const boolean = kind(type(Boolean));
@@ -368,6 +374,24 @@ export function uuid() {
       });
     }
   }).withFacts({ type: String }, { uuid: true });
+};
+
+/**
+ * Refuses the two things that text in JavaScript can hold and a database can't:
+ * the character with the code 0, and half of an emoji.
+ */
+export function savableText() {
+  return new Validator(function requireSavable(value) {
+    const isSavable =
+      typeof value !== "string" ||
+      (value.isWellFormed() && !value.includes("\0"));
+    if (!isSavable) {
+      throw new ValidationError({
+        message: "Text has a character that can't be saved",
+        details: { value },
+      });
+    }
+  }).withFacts({ type: String });
 };
 
 export function moreThan(limit) {
@@ -647,7 +671,10 @@ function reasonNotAllowed(field, operation) {
 function checkValue(name, check, value, field) {
   if (value === "" && field.default === "") return { value };
   const result = check.validate(value);
-  if (result.valid) return { value: result.value };
+  if (result.valid) {
+    // JavaScript has a -0, which means the same as 0.
+    return { value: result.value === 0 ? 0 : result.value };
+  }
   for (const error of result.errors) {
     error.path = [name, ...error.path];
   }

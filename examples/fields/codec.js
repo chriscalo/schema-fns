@@ -25,7 +25,8 @@ export const postgresColumns = {
   date: { encode: same, decode: same },
   digits: { encode: same, decode: digits },
   boolean: { encode: same, decode: same },
-  number: { encode: same, decode: exactNumber },
+  wholeNumber: { encode: same, decode: exactNumber },
+  number: { encode: same, decode: Number },
 };
 
 export const sqliteColumns = {
@@ -58,5 +59,6 @@ export function rowCodec(Model, columns) {
 };
 
 function kindOf(facts) {
-  return facts.digits ? "digits" : facts.type;
+  if (facts.digits) return "digits";
+  return facts.decimalPlaces === 0 ? "wholeNumber" : facts.type;
 }

@@ -48,7 +48,10 @@ export function fromDatabase(model, row) {
 function fromColumn(name, field, value) {
   if (!field || value === null) return value;
   if (field.digits) return String(requireExact(name, value));
-  if (field.type === "number") return requireExact(name, Number(value));
+  if (field.type === "number") {
+    const number = Number(value);
+    return field.decimalPlaces === 0 ? requireExact(name, number) : number;
+  }
   if (field.type === "boolean") return Boolean(value);
   return value;
 }

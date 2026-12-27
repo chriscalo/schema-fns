@@ -606,6 +606,11 @@ export function string() {
   return type(String);
 }
 
+// Counts the way that databases do, so an emoji is one character and not two.
+function countCharacters(value) {
+  return Array.from(value).length;
+}
+
 string.minLength = function stringMinLength(minLength) {
   return new Validator((value) => {
     if (typeof value !== "string") {
@@ -614,7 +619,7 @@ string.minLength = function stringMinLength(minLength) {
         details: { value, valueType: typeof value, minLength },
       });
     }
-    if (value.length < minLength) {
+    if (countCharacters(value) < minLength) {
       throw new MinimumStringLengthError({
         message: `String must be at least ${minLength} characters long`,
         details: { value, minLength },
@@ -631,7 +636,7 @@ string.maxLength = function stringMaxLength(maxLength) {
         details: { value, valueType: typeof value, maxLength },
       });
     }
-    if (value.length > maxLength) {
+    if (countCharacters(value) > maxLength) {
       throw new MaximumStringLengthError({
         message: `String must be no longer than ${maxLength} characters`,
         details: { value, maxLength },
@@ -681,7 +686,8 @@ string.email = function stringEmail() {
 
 string.isoDate = function stringIsoDate() {
   return new Validator((value) => {
-    const pattern = /^\d{4}-\d{2}-\d{2}$/;
+    // There's no year 0, and Postgres refuses it.
+    const pattern = /^(?!0000)\d{4}-\d{2}-\d{2}$/;
     if (typeof value !== "string" || !pattern.test(value)) {
       throw new InvalidISODateError({
         message: "Value must be in ISO date format (YYYY-MM-DD)",
