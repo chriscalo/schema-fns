@@ -56,17 +56,21 @@ async function changeFields(changes) {
 
 ## In a Vue form
 
-From [`EditGoal.vue`](EditGoal.vue). The model says what each input accepts and what's wrong, so the form repeats none of it:
+From [`GoalForm.vue`](../form/GoalForm.vue), which both creates and edits a goal. The model says what each input accepts and what's wrong, and `EntityForm` saves it and explains what went wrong, so the page repeats none of it:
 
 ```vue
-<label>
-  Name
-  <input v-bind="form.input('name')" v-model="form.data.name" />
-  <em>{{ form.error("name") }}</em>
-</label>
+<EntityForm :model="Goal" :id="id" v-slot="{ entity: goal }">
+  <h1>Edit Goal</h1>
+  
+  <Field name="name" label="Name" />
+  <Field name="targetDate" label="Target date" />
+  <Field name="targetAmount" label="Target amount" />
+  
+  <p>Left to save: ${{ goal.amountToSave }}</p>
+</EntityForm>
 ```
 
-That input comes out as `<input name="name" type="text" required maxlength="191">`.
+[The same form](../form/EntityForm.vue) works for any model.
 
 ## How it was checked
 

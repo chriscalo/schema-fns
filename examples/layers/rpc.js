@@ -1,9 +1,9 @@
 import { NoReplyError } from "./errors.js";
 
 /**
- * Carries calls to the server and replies back: `rpc.Account.get("1")` calls the
- * service named Account. It doesn't look inside a call or a reply. `send` takes
- * text and returns text, or throws when no reply comes.
+ * Carries calls to the server and replies back. `rpc.Account.get("1")` calls
+ * the service named Account. It doesn't look inside a call or a reply.
+ * `send` takes text and returns text, or throws when no reply comes.
  */
 export function createRPC(send, path = []) {
   return new Proxy(call, {

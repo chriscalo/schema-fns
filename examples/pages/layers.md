@@ -38,7 +38,7 @@ There are three things that a page may have to show. Each is an error from `save
 - **`ChangedElsewhereError`:** someone else changed it first. The goal already has their changes filled in beside what the person typed, and `error.fields` names them. Saving again saves it.
 - **`NoReplyError`:** the connection was lost. Saving again is safe, and never saves it twice.
 
-A form can handle all three the same way for every model, so that most pages don't handle any. A page that wants to show more can ask: `repository.stateOf(goal)` is `new`, `changed`, `saving`, `unconfirmed`, `saved`, or `deleted`.
+[One form component](../form/EntityForm.vue) handles all three for every model, so most pages don't handle any. [A page for creating and editing a goal](../form/GoalForm.vue) only lists its fields. A page that wants to show more can ask: `repository.stateOf(goal)` is `new`, `changed`, `saving`, `unconfirmed`, `saved`, or `deleted`.
 
 ## Behind it
 
