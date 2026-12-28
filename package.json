@@ -27,9 +27,21 @@
     "node": "^24.14.0 || >=25.4.0"
   },
   "dependencies": {
+    "@noble/hashes": "^2.5.1",
     "parse-domain": "^3.0.3"
   },
   "volta": {
     "node": "26.15.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@vue/compiler-sfc": "^3.5.48",
+    "@vue/test-utils": "^2.6.0",
+    "fast-check": "^5.0.1",
+    "jsdom": "^31.3.0",
+    "vue": "^3.5.48"
+  },
+  "imports": {
+    "#/*": "./*"
   }
 }
