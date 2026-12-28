@@ -1,8 +1,8 @@
-// What a store remembers about an entity. Only the store that wrote the notes
-// reads them. The entity doesn't know that it has any.
+// What a repository remembers about an entity. Only the repository reads it.
+// The entity doesn't know that it's there.
 
 // A symbol, and not a WeakMap, so that it's also found through a Vue proxy.
-const notes = Symbol("store's notes");
+const notes = Symbol("repository's notes");
 
 export function readNotes(entity) {
   return entity[notes] ?? {};
