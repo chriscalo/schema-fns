@@ -886,3 +886,11 @@ test("number.decimalPlaces()", function () {
     assert.equal(money.test(value), false);
   }
 });
+
+test("everything that a page needs can load in a browser", async function () {
+  const { readFile } = await import("node:fs/promises");
+  for (const name of ["schema.js", "model.js"]) {
+    const code = await readFile(new URL(name, import.meta.url), "utf8");
+    assert.doesNotMatch(code, /from "node:/, name);
+  }
+});

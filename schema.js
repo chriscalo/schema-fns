@@ -1,4 +1,3 @@
-import assert from "node:assert";
 import { parseDomain } from "parse-domain";
 
 
@@ -874,4 +873,9 @@ function serialComma(items, conjunction = "and") {
   if (items.length === 1) return String(items[0]);
   if (items.length === 2) return `${items[0]} ${conjunction} ${items[1]}`;
   return `${items.slice(0, -1).join(", ")}, ${conjunction} ${items.at(-1)}`;
+}
+
+// Node.js has its own, and a browser can't load it.
+function assert(condition, error) {
+  if (!condition) throw error;
 }
