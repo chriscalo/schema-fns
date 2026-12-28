@@ -61,6 +61,9 @@ async function openPostgres(name = "main") {
 async function openSQLite() {
   const database = new DatabaseSync(":memory:");
   return {
+    addFunction(name, action) {
+      database.function(name, { deterministic: true }, action);
+    },
     run: async (sql) => database.exec(sql),
     query: async (sql) => {
       return splitStatements(sql).flatMap((statement) => {

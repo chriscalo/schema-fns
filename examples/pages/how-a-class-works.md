@@ -27,7 +27,7 @@ The schemas, the table, and the form all come from this.
 
 `new Goal(record)` does two things, in this order:
 
-1. The constructor of `Model` checks the whole record, and is an error if anything's wrong.
+1. The constructor of `Model` fills in what wasn't given, with a default or an empty value. The goal can be wrong or unfinished, and `goal.errors` says how.
 2. The fields run. `identifier()` returns `"7"`, and `title()` returns `"Boat"`.
 
 The class is never changed.

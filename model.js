@@ -1,5 +1,6 @@
 import {
-  Validator, ValidationError, RequiredError, WrongTypeValidationError,
+  Validator, ValidationError, ValidationAggregateError, RequiredError,
+  WrongTypeValidationError,
   schema, optional, type, string, number, oneOf,
 } from "./schema.js";
 
@@ -17,8 +18,8 @@ import {
  *       inOrder = dateOrderRule("startDate", "targetDate");
  *     }
  * 
- * `new Goal(record)` makes one record, and is an error if anything's wrong. The
- * record can be changed, so it's checked again each time it's handed off.
+ * A goal can be unfinished or wrong, such as while someone's filling in a form.
+ * `goal.errors` says what's wrong with it. Nothing saves it until that's fixed.
  */
 export class Model {
   static get createSchema() {
@@ -38,6 +39,11 @@ export class Model {
     return definitionOf(this).schemaFor("output");
   }
   
+  /** For a whole record, with everything in it, such as one from a database. */
+  static get recordSchema() {
+    return definitionOf(this).schemaFor("record");
+  }
+  
   /** The fields and rules as plain data, for a form or a table to read. */
   static describe() {
     return definitionOf(this).description;
@@ -48,17 +54,37 @@ export class Model {
     return definitionOf(this).fieldsFor(operation);
   }
   
-  constructor(record) {
+  constructor(values = {}) {
     if (classToRead === new.target) {
       classToRead = null;
       startReading();
       return;
     }
     const definition = definitionOf(new.target);
-    const { value } = definition.schemaFor("record").assert(record);
+    const filledIn = definition.fillIn(values);
     const parts = partsGivenTo(new.target);
-    if (parts) Object.assign(this, value);
-    else startFilling(new.target.name, definition.steps, value);
+    if (parts) Object.assign(this, filledIn);
+    else startFilling(new.target.name, definition.steps, filledIn);
+  }
+  
+  /**
+   * What's wrong, by the name of the field, such as `{ name: "…" }`. One that
+   * has no ID yet is checked as a new one.
+   */
+  get errors() {
+    const { identifier, schemaFor, fieldsFor } = definitionOf(this.constructor);
+    const isNew = isEmpty(this[identifier]);
+    const values = { ...this };
+    if (isNew) {
+      const allowed = fieldsFor("create");
+      for (const name of Object.keys(this.constructor.describe().fields)) {
+        if (!allowed.includes(name)) delete values[name];
+      }
+    }
+    const { errors = [] } =
+      schemaFor(isNew ? "create" : "record").validate(values);
+    const messages = errors.map(({ path, message }) => [path[0], message]);
+    return Object.fromEntries(messages.reverse());
   }
   
   /** Returns a copy with every editable field replaced. */
@@ -193,7 +219,8 @@ function change(record, operation, input) {
       `The input to ${operation}() is for a different record.`,
     );
   }
-  return new record.constructor({ ...valuesIn(record), ...changes });
+  const changed = { ...valuesIn(record), ...changes };
+  return new record.constructor(schemaFor("record").assert(changed).value);
 }
 
 /**
@@ -523,11 +550,26 @@ class Definition {
     this.identifier = identifiers[0];
     this.schemaFor = this.schemaFor.bind(this);
     this.valuesIn = this.valuesIn.bind(this);
+    this.fieldsFor = this.fieldsFor.bind(this);
     
     // What else is on a record: its rules, which are undefined there, and
     // anything that the class adds
     this.otherNames = new Set(
       entries.map(([ name ]) => name).filter((name) => !(name in fields)),
+    );
+  }
+  
+  /** Every field, with its default or an empty value if it wasn't given. */
+  fillIn(values) {
+    const { fields } = this.description;
+    const given = this.withoutOthers(values);
+    const errors = unexpectedFields(fields, "record", given);
+    if (errors.length > 0) throw new ValidationAggregateError(errors);
+    return Object.fromEntries(
+      Object.entries(fields).map(function start([ name, field ]) {
+        const empty = isText(field) && !field.optional ? "" : null;
+        return [name, given[name] ?? field.default ?? empty];
+      }),
     );
   }
   

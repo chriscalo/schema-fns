@@ -46,7 +46,8 @@ export function rowCodec(Model, columns) {
     },
     
     decode(row) {
-      return new Model(convert(row, "decode"));
+      const record = convert(row, "decode");
+      return new Model(Model.recordSchema.assert(record).value);
     },
   };
   

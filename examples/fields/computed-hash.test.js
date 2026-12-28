@@ -11,7 +11,7 @@ import { createTables, postgres, sqlite } from "#/tables.js";
 import { money, quantity } from "#/examples/viaticus/kinds.js";
 import { insert } from "#/examples/database/test-databases.js";
 import {
-  hashOf, hashText, hashColumn, postgresFunctions, canonicalJSON,
+  hashOf, hashText, hashColumn, postgresFunctions, canonicalYAML,
 } from "./computed-hash.js";
 
 class Goal extends Model {
@@ -74,15 +74,21 @@ for (const { engine, open } of engines) {
   });
 }
 
-test("the text that's hashed is JSON that anyone can read", function () {
+test("the text that's hashed is easy to read", function () {
   const goal = {
     token: null, name: 'Big "boat"\n', dueOn: null, amount: 5000.1,
     shares: null, days: 3, isOpen: true,
   };
-  const written = '{"amount":5000.1,"days":3,"dueOn":null,"isOpen":true,' +
-    '"name":"Big \\"boat\\"\\n","shares":null,"token":null}';
-  assert.equal(canonicalJSON(Goal, goal), written);
-  assert.deepEqual(JSON.parse(written), goal);
+  assert.equal(canonicalYAML(Goal, goal), [
+    "amount: 5000.1",
+    "days: 3",
+    "dueOn: null",
+    "isOpen: true",
+    'name: "Big \\"boat\\"\\n"',
+    "shares: null",
+    "token: null",
+    "",
+  ].join("\n"));
   
   // From the sha256sum command
   assert.equal(

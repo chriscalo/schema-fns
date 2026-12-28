@@ -201,10 +201,29 @@ for (const [ style, Goal ] of Object.entries(styles)) {
       const saved = new Goal(goal);
       assert.ok(saved instanceof Goal && saved instanceof Model);
       assert.deepEqual(plain(saved), goal);
-      assert.throws(() => new Goal({ ...goal, name: "" }), hasValidationErrors);
       const misspelled = { ...goal, nmae: "x" };
       assert.throws(() => new Goal(misspelled), hasValidationErrors);
-      assert.throws(() => new Goal(), hasValidationErrors);
+    });
+    
+    await t.test("can be unfinished or wrong, and says so", function () {
+      const started = new Goal();
+      assert.equal(started.name, "");
+      assert.equal(started.startAmount, 0);
+      assert.equal(started.targetAmount, null);
+      assert.deepEqual(Object.keys(started.errors).sort(), [
+        "accountID", "name", "startDate", "targetAmount", "targetDate",
+      ]);
+      
+      assert.deepEqual(new Goal(newGoal).errors, {});
+      const saved = new Goal(goal);
+      assert.deepEqual(saved.errors, {});
+      saved.name = "";
+      assert.deepEqual(Object.keys(saved.errors), ["name"]);
+      saved.name = "Car";
+      saved.targetDate = "2026-01-01";
+      assert.deepEqual(saved.errors, {
+        targetDate: "targetDate must be after startDate",
+      });
     });
     
     await t.test("checks a changed record when it's handed off", function () {
@@ -223,12 +242,11 @@ for (const [ style, Goal ] of Object.entries(styles)) {
       ]);
     });
     
-    await t.test("can't make a record that's wrong", function () {
-      assert.throws(
-        () => new Goal({ ...goal, targetDate: "2026-01-01" }),
-        hasValidationErrors,
-      );
-      assert.throws(() => new Goal(newGoal), hasValidationErrors);
+    await t.test("a record from a database has to be whole", function () {
+      const { recordSchema } = Goal;
+      assert.equal(recordSchema.test(goal), true);
+      assert.equal(recordSchema.test({ ...goal, name: "" }), false);
+      assert.equal(recordSchema.test(newGoal), false);
     });
   });
 }
@@ -398,7 +416,7 @@ test("a model says what its IDs look like", function () {
   for (const [ kindOfID, good, bad ] of Object.values(samples)) {
     const Book = model({ fields: { id: kindOfID } });
     for (const value of good) assert.equal(new Book({ id: value }).id, value);
-    for (const value of bad) assert.throws(() => new Book({ id: value }));
+    for (const value of bad) assert.ok(!Book.recordSchema.test({ id: value }));
   }
 });
 

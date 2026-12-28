@@ -1,10 +1,13 @@
 // A hash that JavaScript and a database each work out by themselves, with the
-// same result. Both write the record as the same JSON, and hash that with
+// same result. Both write the record as the same YAML, and hash that with
 // SHA-256:
 // 
-//     {"name":"Boat","notes":"","targetAmount":5000}
+//     name: "Boat"
+//     notes: ""
+//     targetAmount: 5000
 // 
-// It's canonical JSON (RFC 8785), which has only one way to write a record. It
+// YAML has many ways to write a value, so this always uses the same one: fields
+// in the order of their names, and each value the way that JSON writes it. It
 // has the fields that a caller can set, and that come back. An ID and other
 // fields that only the store sets aren't in it: nobody's edit can overwrite
 // them, so a change to one is no reason to refuse an edit.
@@ -23,30 +26,30 @@ export function hashText(text) {
 };
 
 export function hashOf(Model, record) {
-  return hashText(canonicalJSON(Model, record));
+  return hashText(canonicalYAML(Model, record));
 };
 
-export function canonicalJSON(Model, record) {
-  const fields = hashedFields(Model).map(function write([ name ]) {
-    return `${JSON.stringify(name)}:${JSON.stringify(record[name])}`;
-  });
-  return `{${fields.join(",")}}`;
+export function canonicalYAML(Model, record) {
+  return hashedFields(Model).map(function write([ name ]) {
+    return `${name}: ${JSON.stringify(record[name])}\n`;
+  }).join("");
 };
 
 /** The definition of a column that a database fills in by itself. */
 export function hashColumn(Model, engine) {
-  const { asJSON, storage } = guides[engine.name];
+  const { asJSON, newLine, storage } = guides[engine.name];
   const fields = hashedFields(Model).map(function write([ name, facts ]) {
     const value = asJSON(engine.quote(name), facts);
-    return `'"${name}":' || coalesce(${value}, 'null')`;
+    return `'${name}: ' || coalesce(${value}, 'null') || ${newLine}`;
   });
-  return `"hash" text generated always as (\n    hash_text(\n      '{' || ` +
-    `${fields.join(" || ',' ||\n      ")} || '}'\n    )\n  ) ${storage}`;
+  return `"hash" text generated always as (\n    hash_text(\n      ` +
+    `${fields.join(" ||\n      ")}\n    )\n  ) ${storage}`;
 };
 
 const guides = {
   Postgres: {
     storage: "stored",
+    newLine: "chr(10)",
     asJSON(column, { type, digits, uuid }) {
       if (type === "date") return `'"' || ${isoDate(column)} || '"'`;
       if (type === "number") return `trim_scale(${column}::numeric)::text`;
@@ -57,6 +60,7 @@ const guides = {
   },
   SQLite: {
     storage: "virtual",
+    newLine: "char(10)",
     asJSON(column, { type, decimalPlaces, digits }) {
       if (type === "number" && decimalPlaces > 0) {
         // Without the check for null, printf() writes null as 0.

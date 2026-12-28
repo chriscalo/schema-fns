@@ -8,6 +8,8 @@ It's a proposal. [What's left to decide](#whats-left-to-decide) is at the end, a
 - [2. What happens inside](#2-what-happens-inside)
 - [3. Information and transformations](#3-information-and-transformations)
 
+How a goal gets from a page to the database and back is in [Who knows what](layers.md).
+
 ## Three guarantees
 
 Everything here has to keep these true:
@@ -46,7 +48,7 @@ Five promises shape it:
 ### Defining
 
 ```javascript
-export const Goal = model(class {
+export class Goal extends Model {
   id = identifier(digits());
   name = title();
   startDate = date();
@@ -60,10 +62,10 @@ export const Goal = model(class {
   get label() {
     return this.name.toUpperCase();
   }
-});
+}
 ```
 
-A mistake in a definition is an error when the app starts, and not when the first goal is saved:
+A mistake in a definition is an error the first time that the model is used for anything:
 
 ```
 name: this has to be a kind of field, such as text(), or a rule.
@@ -98,7 +100,7 @@ targetAmount must be at least 0
 
 ```javascript
 goal.name = "";       // allowed, as when someone clears it to type a new one
-goal.errors.name;     // "name must have at least 1 character"
+goal.errors.name;     // what's wrong, in words
 
 goal.name = "Car";
 goal.errors.name;     // undefined
@@ -106,159 +108,7 @@ goal.errors.name;     // undefined
 
 Rules between fields work the same way. Moving a goal to next year changes both dates, and in between, the start is after the end. `goal.errors` says so until the second date is changed.
 
-A goal that's being created has no ID, because the database makes it. That isn't an error until something needs the ID, such as an update.
-
-The data at rest in the database is always right, and a goal in the middle of being edited might not be. The check is at the line between them: `encode()` refuses a goal that has errors, and there's no way to skip it.
-
-### Knowing its own state
-
-Every entity can say which state it's in: `entity.state`. This is a proposal.
-
-```mermaid
-flowchart TD
-  A["empty<br/>a new entity starts here"] --> C["has errors<br/>changed, and something is wrong"]
-  B["saved<br/>an edit starts here"] --> C
-  C <--> D["ready<br/>changed, and nothing is wrong"]
-  D --> E["submitting<br/>sent, waiting for a reply"]
-  E -->|"create or update accepted"| F["saved"]
-  E -->|"delete accepted"| G["deleted"]
-  E -->|"refused, something is wrong"| H["has errors"]
-  E -->|"refused, it changed in the store"| K["out of date"]
-  K -->|"start from the newer record"| D
-  E -->|"no reply"| I["unconfirmed"]
-  I -->|"again, with the same ID"| J["submitting"]
-```
-
-- **`empty`:** a new entity that nobody has changed. Its fields hold their defaults.
-- **`has errors`:** changed, and something's wrong. It may be what was typed, or something only the store knows, such as a name that's already taken.
-- **`ready`:** changed, with nothing wrong.
-- **`submitting`:** sent, with no reply yet.
-- **`unconfirmed`:** sent, and the reply never came. It may or may not have been saved. Sending the same submission again, with the same ID, finds out without saving it twice.
-- **`saved`:** nothing that someone can set differs from what the store last returned.
-- **`out of date`:** the store refused an update, because the record has changed there since this entity started. What was typed is kept, and the newer record is there to compare it with.
-- **`deleted`:** the store no longer has it.
-
-Creating and editing share all of these. They differ only in where they start, which is `empty` or `saved`.
-
-**The state is worked out, not set.** An entity keeps its values, the record it started from, and what was submitted. Everything else is a comparison between them, so the state can't contradict the values. Changing a value and then changing it back makes an entity `saved` again.
-
-**An ID doesn't show that something is saved,** because an app can make an ID before saving. What shows it is a record that came back from the store.
-
-**`saved` means the same as the last record that came back,** and not the same as what the store has now. Someone else may have changed it since. So every entity has a hash, which is a short fingerprint of the values that someone can set. An update sends the hash of the record it started from, and the store refuses the update if that's not the hash of what it has now.
-
-**The database and JavaScript each work out the hash by themselves,** and get the same one. In JavaScript it's a property, `entity.hash`. In the database it's a computed column, `hash`, which changes whenever the row does. That lets the database compare and save in one step, with nothing able to change in between:
-
-```sql
-update "Goal" set … where id = 1 and hash = '90406b…' returning *;
-```
-
-If no row comes back, either the goal has changed or it's gone.
-
-Both write the record as the same JSON, and then hash it with SHA-256:
-
-```json
-{"amount":5000,"name":"Boat","notes":""}
-```
-
-It's canonical JSON, a published format ([RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)) with only one way to write a record: names in order, and no extra spaces. Anyone can read it, and any language can parse it.
-
-- **The model says which fields are in it.** There's no separate list.
-- **Fields that only the store sets aren't in it,** such as an ID or a balance that a job works out. Nobody's edit can overwrite those, so a change to one is no reason to refuse an edit. It also means that a `saved` entity can be showing an old balance.
-- **A field that never comes back isn't in it,** such as a password, so changing only that field isn't noticed.
-- **A number has to say how many decimal places it has,** up to 6, and can have at most 15 digits in all. Past either one, databases don't write every number the way that JavaScript does.
-- **SQLite can't hash text by itself.** The app gives it a function to do it each time it connects, and another tool can't read the column without one.
-
-### What's sent when something is saved
-
-This is a proposal. It starts with what the server has to find out before it can save anything:
-
-1. **What should this goal be now?** The person knows, by filling in the form.
-2. **Which version was that decided from?** The store knows, because it made the hash.
-3. **Has this already been done?** The form knows, because it's making the attempt.
-
-Each has a different source, so each is its own part of what's sent:
-
-```json
-{
-  "record": { "id": "1", "name": "Car", "amount": 5000 },
-  "startedFrom": "7d14…",
-  "submissionID": "3f25…"
-}
-```
-
-Three rules lead to that shape:
-
-- **`record` holds only the model's fields.** `Goal.updateSchema` can then check it as it is, and refuse anything that isn't a field.
-- **A `hash` always matches the record that it's in.** Here the record says "Car" and the hash was made when it said "Boat", so it isn't called `hash`, and it isn't in the record.
-- **An operation takes one input, and knows nothing about HTTP.** The same operation runs from a page, a test, or the command line. So nothing goes in a header, or in a second argument, which the RPC service ignores.
-
-**A create** has no `startedFrom`, because nothing came before it. **A delete** has the ID in place of the record. **A patch** has only the fields that change, and the values that they started with in place of the hash.
-
-**A reply is only the record,** with its own hash in it, because there it does match. A list is an array of those, as it is now:
-
-```json
-{ "id": "1", "name": "Car", "amount": 5000, "hash": "c41f…" }
-```
-
-### How it goes through RPC and operations
-
-1. **The page** calls `rpc.goal.update({ record, startedFrom, submissionID })`.
-2. **The RPC service** finds the operation and passes that along as its one input. It doesn't change.
-3. **The operation** has the same steps for every model:
-
-```javascript
-static update = operation(
-  validateSubmission(Goal.updateSchema), // the three parts, and the record
-  saveOnce(saveGoalUpdate),              // unless this submission was saved
-  validateWithSchema(Goal.outputSchema),
-);
-```
-
-4. **The database** saves the row only if `hash` is still `startedFrom`, and gives back the new row.
-
-`saveOnce()` needs a table of submissions, with each ID and the reply it got. The reply is written in the same transaction as the goal, so there can't be one without the other.
-
-**When it can't be saved,** the operation throws an error that's meant for the caller, which already gets back to the page the same way that `NotFoundError` does:
-
-- **A wrong value:** the schema's error, with a list.
-- **Out of date:** a new `OutOfDateError`, which holds the newer record.
-- **Already gone:** `NotFoundError`.
-
-**When there's no reply at all,** the entity is `unconfirmed`, and the page sends the same three parts again.
-
-### What an entity holds in a browser
-
-The person's values are the entity's own. Everything about saving is together in one place, `storage`:
-
-```
-goal
-├─ name: "Car"                what the person sees and changes
-├─ amount: 5000
-├─ hash: "c41f…"              matches the values above
-├─ errors                     what's wrong with the values above
-└─ storage                    everything about saving
-   ├─ state: "submitting"
-   ├─ record                  the last one that the store sent, and its hash
-   │  └─ { id: "1", name: "Boat", amount: 5000, hash: "7d14…" }
-   ├─ submission              what's being sent now, or null
-   │  └─ { id: "3f25…", operation: "update", record: { … } }
-   └─ newer                   the store's record, when this is out of date
-```
-
-That also leaves the rest of the names free for fields, such as an address that has a `state`.
-
-What's sent comes straight from there: `submission.record`, `storage.record.hash`, and `submission.id`.
-
-### Recovering in a form
-
-When an update is refused as out of date, the reply has the newer record. The form compares it with the one it started from:
-
-- **None of the values are different.** This happens when a new version of the app comes out while a form is open, because a new field changes the hash. The form starts from the newer record and sends again, once, and nobody notices.
-- **Something is different.** The form keeps what was typed, fills in what changed elsewhere, points it out, and waits for another save.
-
-**A patch can be saved when nothing it touches has changed.** It sends the values that its fields started with, and those are compared instead of the whole hash. It's refused when a field was changed in both places to different values, or when a field that shares a rule with one of its fields has changed, such as the other of two dates.
-
-[A small version](../fields/entity-states.js) works, with [tests](../fields/entity-states.test.js), and so does [saving from a form](../fields/save-from-form.js). The hash is in [`computed-hash.js`](../fields/computed-hash.js), with [tests](../fields/computed-hash.test.js) that compare it on random records in Postgres, SQLite, and JavaScript. Patches are in [`patch-conflicts.js`](../fields/patch-conflicts.js).
+A goal that's being created has no ID, because the database makes it. That isn't an error.
 
 ### Checking input
 
@@ -272,18 +122,13 @@ Goal.patchSchema.validate(input);  // ID required, and at least one field
 
 ### Saving and reading
 
-Saving and reading are two directions of one thing, a codec:
-
 ```javascript
-const goalRows = rowCodec(Goal, postgres);
-
-const row = goalRows.encode(goal);
-const goal = goalRows.decode(row);
+const goal = await goals.get(id);
+goal.name = "Car";
+await goals.save(goal);
 ```
 
-`encode()` checks the whole goal first, rules included. `decode()` gives back a goal, already checked. Encoding a goal and decoding the row always gives back the same goal.
-
-A model has no `save()`, because it knows nothing about databases.
+`goals` is a store. It checks the goal first, and there's no way to skip that. The goal itself has no `save()`, because it knows nothing about being saved. [Who knows what](layers.md) covers this, from the page to the database.
 
 ### Creating the tables
 
@@ -305,13 +150,13 @@ Each process finds information somewhere, transforms it, and puts the result som
 flowchart TD
   A[("Definition<br/>goal.js")] --> B["Read the definition"]
   B --> C[("Model description<br/>fields, checks, rules")]
-  C --> D["Build the class"]
+  C --> D["Build the schemas"]
   C --> E["Describe the table"]
   E --> H[("Table description")]
   H --> I["Generate the DDL"]
   G[("Engine guide<br/>Postgres")] --> I
   I --> J[("Database")]
-  D --> K[("Goal class<br/>properties, schemas")]
+  D --> K[("Schemas")]
   K --> L["Check a value"]
   L --> M[("A goal's values")]
   M --> N["Encode a row"]
@@ -322,19 +167,11 @@ flowchart TD
 
 ### Read the definition
 
-Runs once, when `model()` is called.
+Runs once, the first time that anything needs to know what a goal is.
 
 - **Finds:** the class that was written.
 - **Transforms:** makes one throwaway instance, so that its fields run. Sorts what's on it into fields, rules, and anything else, which it leaves alone. Collects each field's functions and facts, and confirms that they make sense together, such as a default that passes the field's own checks.
 - **Puts:** the model description.
-
-### Build the class
-
-Runs right after that.
-
-- **Finds:** the model description, and the class that was written.
-- **Transforms:** makes a class that extends the one that was written, so its methods and getters still work. Its constructor finishes last, and replaces each field's definition with a property.
-- **Puts:** the class that the app uses as `Goal`.
 
 ### Build a schema
 
@@ -444,13 +281,12 @@ Some of this is written by someone, or saved. The rest is worked out from it, an
 **Worked out:**
 
 - **Model description.** Every field, with its functions and facts, and every rule. It can't change once it's made. Everything below comes from it, and nothing goes back to the class that was written.
-- **Goal class.** What the app imports.
 - **Schemas.** Up to four for each model.
 - **Table description.** What each table holds, without naming a database. A copy is saved with each migration, because the next migration needs to know what was there before.
 
 ### What has to be written
 
-- **`model(class)`** → Goal class. Reads the definition, then builds the class.
+- **`Model`,** the class that every model extends. It reads the definition the first time it's needed.
 - **`checkValue(field, value)`** → a value, or errors. `goal.errors`, schemas, and rows all use it.
 - **`checkRules(description, values)`** → nothing, or errors.
 - **`schemaFor(description, operation)`** → schema.
@@ -463,20 +299,10 @@ They depend on each other in one direction. The first five name no database. The
 
 ## What's left to decide
 
-- **How the step is written.** This page uses `const Goal = model(class { … })`. There's only one thing called `Goal`, it's the one that works, and the step can't be forgotten. The cost is that the class has no name of its own in logs. [The other ways](turning-a-definition-into-a-model.md) include converting every model at once in `models.js`.
-- **Whether `patch()` changes the goal or returns another one.** This page has it change the goal, the same as `goal.name = "Car"` does. If it returned another one, a line that ignored the result would do nothing, without an error.
-- **Whether a step is still needed to turn a definition into a class.** It was there so that a property could check a value the moment it's assigned. A goal can now hold a wrong value, so checking can wait until something asks for `goal.errors`, and this can work without the step:
-
-  ```javascript
-  export class Goal extends Model {
-    name = title();
-  }
-  ```
-
-  What the step would still add is noticing a misspelled field or a changed ID on the line that did it, and turning `null` in notes into `""` right away. Without it, those happen when the goal is checked.
+- **Whether a mistake with a field's name is caught on its own line.** With a class that extends `Model`, `goal.nmae = "Car"` is caught when the goal is checked. Catching it on that line needs [a step that turns the definition into another class](turning-a-definition-into-a-model.md).
 
 ## What's built
 
-- **In the prototype:** reading a definition, all four schemas, rules, table descriptions, SQL, migrations, and converting a row to a plain record.
-- **In a small sample only:** the step that builds a class, and properties that check right away, in [`lifecycle.js`](../fields/lifecycle.js). Also the codec, in [`codec.js`](../fields/codec.js), which [saves and reads goals](../fields/codec.test.js) in Postgres and SQLite.
-- **Not yet:** `goal.errors`, a goal that can start out wrong, database checks for web and email addresses, one shared `checkValue()`, column names that differ from field names, encoding a new goal that has no ID, and saving the table description with a migration.
+- **In the prototype:** reading a definition, all four schemas, rules, table descriptions, SQL, migrations, converting a row to a plain record, and a goal that can be wrong and says so.
+- **In a small sample:** [stores, messages, and operations](layers.md), and [a codec](../fields/codec.js) for rows.
+- **Not yet:** database checks for web and email addresses, column names that differ from field names, and saving the table description with a migration.
