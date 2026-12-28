@@ -8,7 +8,7 @@ It's a proposal. [What's left to decide](#whats-left-to-decide) is at the end, a
 - [2. What happens inside](#2-what-happens-inside)
 - [3. Information and transformations](#3-information-and-transformations)
 
-How a goal gets from a page to the database and back is in [Who knows what](layers.md).
+How a goal gets from a page to the database and back is in [The repository](layers.md).
 
 ## Three guarantees
 
@@ -123,12 +123,12 @@ Goal.patchSchema.validate(input);  // ID required, and at least one field
 ### Saving and reading
 
 ```javascript
-const goal = await goals.get(id);
+const goal = await repository.get(Goal, id);
 goal.name = "Car";
-await goals.save(goal);
+await repository.save(goal);
 ```
 
-`goals` is a store. It checks the goal first, and there's no way to skip that. The goal itself has no `save()`, because it knows nothing about being saved. [Who knows what](layers.md) covers this, from the page to the database.
+The repository checks the goal first, and there's no way to skip that. The goal itself has no `save()`, because it knows nothing about being saved. [The repository](layers.md) covers this, from the page to the database.
 
 ### Creating the tables
 
@@ -304,5 +304,5 @@ They depend on each other in one direction. The first five name no database. The
 ## What's built
 
 - **In the prototype:** reading a definition, all four schemas, rules, table descriptions, SQL, migrations, converting a row to a plain record, and a goal that can be wrong and says so.
-- **In a small sample:** [stores, messages, and operations](layers.md), and [a codec](../fields/codec.js) for rows.
+- **In a small sample:** [the repository, and what's behind it](layers.md), and [a codec](../fields/codec.js) for rows.
 - **Not yet:** database checks for web and email addresses, column names that differ from field names, and saving the table description with a migration.
