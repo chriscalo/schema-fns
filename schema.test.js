@@ -350,6 +350,34 @@ describe("required()", function () {
     assert.equal(validator.validate(NaN).valid, false);
   });
   
+  test("JSON values can shadow valueOf without throwing", function () {
+    const validator = required();
+    for (const valueOf of [null, false, 0, "", [], {}]) {
+      const value = JSON.parse(JSON.stringify({ valueOf }));
+      const result = validator.validate(value);
+      assert.equal(result.valid, true);
+      assert.equal(result.value, value);
+    }
+  });
+
+  test("empty boxed strings remain missing", function () {
+    const validator = required();
+    assert.equal(validator.validate(new String("")).valid, false);
+    assert.equal(validator.validate(new String("hello")).valid, true);
+  });
+
+  test("preserves custom valueOf behavior", function () {
+    const value = { valueOf: () => "" };
+    assert.equal(required().validate(value).valid, false);
+  });
+
+  test("validateAsync accepts a shadowed valueOf", async function () {
+    const value = JSON.parse('{"valueOf":0}');
+    const result = await required().validateAsync(value);
+    assert.equal(result.valid, true);
+    assert.equal(result.value, value);
+  });
+
   describe("with nested validators", function () {
     const ExampleSchema = schema(
       required(type(Object), key("foo", string.minLength(3))),
@@ -501,6 +529,40 @@ describe("oneOf()", function () {
     const result = ExampleSchema.validate("yellow");
     assert.equal(result.valid, false);
     assert.equal(result.errors.at(0) instanceof ValidationError, true);
+  });
+
+  test("unprintable JSON values fail normally", function () {
+    const object = JSON.parse('{"toString":0,"valueOf":0}');
+    for (const value of [object, [object], [[object]]]) {
+      const result = ExampleSchema.validate(value);
+      assert.equal(result.valid, false);
+      const error = result.errors.at(0);
+      assert.ok(error instanceof ValidationError);
+      assert.equal(error.details.value, value);
+      assert.deepEqual(error.details.expectedValues, ["red", "green", "blue"]);
+    }
+  });
+
+  test("unprintable allowed values do not prevent validation", function () {
+    const object = JSON.parse('{"toString":0,"valueOf":0}');
+    const validator = oneOf(object, "red");
+    assert.equal(validator.validate(object).valid, true);
+    assert.equal(validator.validate("yellow").valid, false);
+  });
+
+  test("validateAsync returns a normal validation failure", async function () {
+    const value = JSON.parse('{"toString":null,"valueOf":false}');
+    const result = await ExampleSchema.validateAsync(value);
+    assert.equal(result.valid, false);
+    assert.ok(result.errors.at(0) instanceof ValidationError);
+  });
+
+  test("keeps the existing error message for printable values", function () {
+    const result = ExampleSchema.validate("yellow");
+    assert.equal(
+      result.errors.at(0).message,
+      "expected one of [red, green, blue], got yellow",
+    );
   });
 });
 
