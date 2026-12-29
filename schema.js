@@ -457,11 +457,16 @@ function isMissing(value) {
     value === null ||
     value === undefined ||
     Number.isNaN(value) ||
-    value?.valueOf?.() === "" ||
+    isEmptyString(value) ||
     value?.length === 0 ||
     value?.size === 0 ||
     isEmpty(value)
   );
+}
+
+// The value can be parsed JSON, where `valueOf` can be anything.
+function isEmptyString(value) {
+  return typeof value?.valueOf === "function" && value.valueOf() === "";
 }
 
 function missingError(value) {
@@ -541,13 +546,26 @@ type.to = function toType(Type) {
 export function oneOf(...values) {
   return new Validator((value) => {
     if (!values.includes(value)) {
+      const expected = values.map(
+        (allowed) => allowed == null ? "" : formatValue(allowed),
+      ).join(", ");
       throw new ValidationError({
-        message: `expected one of [${values.join(", ")}], got ${value}`,
+        message: `expected one of [${expected}], got ${formatValue(value)}`,
         details: { value, expectedValues: values },
       });
     }
     return value;
   });
+}
+
+
+// Error reporting must not turn a failed validation into a TypeError.
+function formatValue(value) {
+  try {
+    return String(value);
+  } catch {
+    return "<unprintable value>";
+  }
 }
 
 
